@@ -16,13 +16,24 @@ const LINKS = [
 /** FR-AI-8: only managers read the blocked AI request log. */
 const MANAGER_LINKS = [{ href: "/ai-log", label: "AI log" }] as const;
 
+export function staffLinks(isManager: boolean): readonly { href: string; label: string }[] {
+  return isManager ? [...LINKS, ...MANAGER_LINKS] : LINKS;
+}
+
+export function isLinkActive(href: string, pathname: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Desktop navigation; phones get the same links in StaffMenu. */
 export function NavPills({ isManager = false }: { isManager?: boolean }) {
   const pathname = usePathname();
-  const links = isManager ? [...LINKS, ...MANAGER_LINKS] : LINKS;
   return (
-    <nav aria-label="Main" className="flex flex-wrap gap-1 rounded-full bg-background p-1">
-      {links.map((link) => {
-        const isActive = pathname === link.href || pathname.startsWith(`${link.href}/`);
+    <nav
+      aria-label="Main"
+      className="hidden flex-wrap gap-1 rounded-full bg-background p-1 lg:flex"
+    >
+      {staffLinks(isManager).map((link) => {
+        const isActive = isLinkActive(link.href, pathname);
         return (
           <Link
             key={link.href}

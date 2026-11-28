@@ -7,6 +7,7 @@ import { SoundToggle } from "@/features/notifications/SoundToggle";
 import { requireUser } from "@/lib/auth";
 
 import { NavPills } from "./NavPills";
+import { StaffMenu } from "./StaffMenu";
 
 const STAFF = ["admin", "manager"] as const;
 
@@ -22,19 +23,44 @@ function Brand() {
 /** Rendered while the session is read; same height so nothing jumps. */
 export function StaffTopBarFallback() {
   return (
-    <header className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 border-b bg-card px-4 py-3 md:px-6">
+    <header className="flex min-h-16 items-center gap-x-6 gap-y-2 border-b bg-card px-4 py-3 lg:px-6">
       <Brand />
     </header>
   );
 }
 
+function SignOutButton() {
+  return (
+    <form action={signOut}>
+      <Button type="submit" variant="ghost" size="sm" className="rounded-full">
+        Sign out
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Phone layout below 1024px: brand, bell and a Menu sheet. Desktop layout above it:
+ * nav pills, search and account controls in one bar.
+ */
 export async function StaffTopBar() {
   const user = await requireUser(STAFF);
+  const isManager = user.role === "manager";
+  const newOrder = user.role === "admin" && (
+    <Button asChild className="rounded-full">
+      <Link href="/orders/new">+ New order</Link>
+    </Button>
+  );
+  const who = (
+    <span className="text-sm text-muted-foreground">
+      {user.fullName} · <span className="capitalize">{user.role}</span>
+    </span>
+  );
   return (
-    <header className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 border-b bg-card px-4 py-3 md:px-6">
+    <header className="flex min-h-16 items-center gap-x-6 gap-y-2 border-b bg-card px-4 py-3 lg:flex-wrap lg:px-6">
       <Brand />
-      <NavPills isManager={user.role === "manager"} />
-      <form action="/orders" method="get" role="search" className="ml-auto">
+      <NavPills isManager={isManager} />
+      <form action="/orders" method="get" role="search" className="ml-auto hidden lg:block">
         <label htmlFor="topbar-search" className="sr-only">
           Search orders
         </label>
@@ -46,22 +72,20 @@ export async function StaffTopBar() {
           className="h-9 w-56 rounded-full border border-input bg-background px-4 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         />
       </form>
-      <div className="flex items-center gap-3">
-        {user.role === "admin" && (
-          <Button asChild className="rounded-full">
-            <Link href="/orders/new">+ New order</Link>
-          </Button>
-        )}
+      <div className="ml-auto flex items-center gap-3 lg:ml-0">
+        <div className="hidden items-center gap-3 lg:flex">
+          {newOrder}
+          <SoundToggle initialEnabled={user.soundEnabled} />
+          <span className="hidden xl:inline">{who}</span>
+          <SignOutButton />
+        </div>
         <NotificationBell userId={user.id} />
-        <SoundToggle initialEnabled={user.soundEnabled} />
-        <span className="hidden text-sm text-muted-foreground lg:inline">
-          {user.fullName} · <span className="capitalize">{user.role}</span>
-        </span>
-        <form action={signOut}>
-          <Button type="submit" variant="ghost" size="sm" className="rounded-full">
-            Sign out
-          </Button>
-        </form>
+        <StaffMenu isManager={isManager}>
+          {newOrder}
+          <SoundToggle initialEnabled={user.soundEnabled} className="h-11 px-4" />
+          <SignOutButton />
+          <span className="basis-full">{who}</span>
+        </StaffMenu>
       </div>
     </header>
   );

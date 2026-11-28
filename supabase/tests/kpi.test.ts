@@ -147,6 +147,36 @@ describe("kpi_leaderboard (FR-KPI-2)", () => {
     expect(hafiz?.jobs_completed).toBeGreaterThan(0);
   });
 
+  it("averages start → done minutes per technician, matching the raw rows (differential)", async () => {
+    // A month of seeded and test jobs, recomputed here from the orders themselves.
+    const period = { p_from: mytDate(-30), p_to: mytDate() };
+    const start = `${period.p_from}T00:00:00+08:00`;
+    const end = new Date(Date.parse(`${period.p_to}T00:00:00+08:00`) + 86_400_000).toISOString();
+    const { data: jobs, error } = await manager
+      .from("orders")
+      .select("technician_id, started_at, completed_at, completions!inner(order_id)")
+      .in("status", ["job_done", "reviewed", "closed"])
+      .gte("completed_at", start)
+      .lt("completed_at", end);
+    if (error) throw new Error(error.message);
+
+    const minutesBy = new Map<string, number[]>();
+    for (const job of jobs) {
+      const minutes = (Date.parse(job.completed_at as string) - Date.parse(job.started_at as string)) / 60_000;
+      minutesBy.set(job.technician_id as string, [...(minutesBy.get(job.technician_id as string) ?? []), minutes]);
+    }
+
+    const { data: board } = await manager.rpc("kpi_leaderboard", period);
+    const rows = (board ?? []) as Row[];
+    expect(rows.some((row) => row.avg_minutes !== null)).toBe(true);
+    for (const row of rows) {
+      const minutes = minutesBy.get(row.technician_id) ?? [];
+      const expected = minutes.length === 0 ? null : Math.round(minutes.reduce((a, b) => a + b, 0) / minutes.length);
+      expect(row.avg_minutes, row.full_name).toBe(expected);
+      expect(row.jobs_completed, row.full_name).toBe(minutes.length);
+    }
+  });
+
   it("counts reschedules made in the period", async () => {
     const { id } = await createOrder(admin);
     const before = await aliRow();

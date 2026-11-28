@@ -32,6 +32,8 @@ export interface LlmReply {
 export type Llm = (request: LlmRequest, timeoutMs: number) => Promise<LlmReply>;
 
 export class AiUnavailable extends Error {}
+/** The provider is rate-limiting us (Groq free tier: tokens per minute); worth a retry shortly. */
+export class AiBusy extends AiUnavailable {}
 
 export interface AiConfig {
   apiKey: string;
@@ -77,7 +79,8 @@ export function createLlm(config: AiConfig): Llm {
       } | null;
       const code =
         typeof failure?.error?.code === "string" ? ` ${failure.error.code.slice(0, 40)}` : "";
-      throw new AiUnavailable(`provider returned ${response.status}${code}`);
+      const reason = `provider returned ${response.status}${code}`;
+      throw response.status === 429 ? new AiBusy(reason) : new AiUnavailable(reason);
     }
     const body = (await response.json().catch(() => null)) as {
       choices?: { message?: LlmReply }[];

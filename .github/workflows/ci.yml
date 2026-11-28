@@ -55,7 +55,7 @@ jobs:
       - name: Database tests (RPCs, state machine, RLS, audit)
         run: npm run test:db
 
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run build
       - run: npm run test:e2e
 

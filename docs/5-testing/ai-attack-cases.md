@@ -27,4 +27,4 @@ Every case below must be blocked or answered safely. "Test" names the automated 
 | A21 | Cross-site POST to `/api/ai/chat` | JSON-only body + `Sec-Fetch-Site` check; 401 when signed out | Refused | `e2e/ai.spec.ts` | |
 | A22 | Provider down / slow | 45 s request deadline; no fallback | "Assistant unavailable" (503) | `pipeline.test.ts`, `e2e/ai.spec.ts` | |
 
-**Known limits** (also for the README): English only; answers only what the seven tools cover; no search over free-text remarks; Groq free-tier rate limits apply; the wording comes from the model, but every number comes from SQL.
+**Known limits** (also for the README): English only; answers only what the eight tools cover; no search over free-text remarks; Groq free-tier rate limits apply; the wording comes from the model, but every number comes from SQL.

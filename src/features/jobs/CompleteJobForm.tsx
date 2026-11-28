@@ -143,7 +143,7 @@ export function CompleteJobForm({
       <p role="alert" className="text-sm text-destructive">
         {formError}
       </p>
-      <div className="sticky bottom-20 flex flex-col gap-1">
+      <div className="sticky bottom-20 flex flex-col gap-1 lg:static">
         {blocker && <p className="text-center text-sm text-muted-foreground">{blocker}</p>}
         <Button
           type="submit"

@@ -71,6 +71,45 @@ test("the calendar shows jobs in Malaysia time, filters by technician and opens 
   await context.close();
 });
 
+test("the calendar's month view shows the month's jobs and opens them (FR-CAL-1)", async ({
+  browser,
+  page,
+}) => {
+  const customer = `E2E Month ${Date.now()}`;
+  const office = await browser.newPage();
+  await demoSignIn(office, "admin Aisyah");
+  const orderId = await createOrder(office, customer, { technician: "Yusoff", date: mytToday() });
+  await office.close();
+
+  await demoSignIn(page, "manager Rahman");
+  await page.goto("/calendar");
+  // Let the calendar hydrate, or the filter change is lost.
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Technician").selectOption({ label: "Yusoff" });
+  await page.getByLabel("Month view", { exact: true }).click();
+  const inMalaysia = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kuala_Lumpur", ...options }).format(
+      new Date(),
+    );
+  const month = inMalaysia({ month: "long", year: "numeric" });
+  await expect(page.getByRole("heading", { name: month })).toBeVisible();
+  // The month grid itself (a week or list view under the same title would not be this table).
+  await expect(page.getByRole("table", { name: month })).toBeVisible();
+
+  // Today's cell ("November 28, 2026 …"); a busy day folds jobs into "+N", one click further.
+  const today = page.getByRole("cell", {
+    name: new RegExp(`^${inMalaysia({ month: "long", day: "numeric", year: "numeric" })}\\b`),
+  });
+  // Not limited to main: the "+N" pop-up is rendered at the end of the page.
+  const job = page.getByText(customer);
+  const more = today.getByText(/^\+\d+( more)?$/);
+  // Wait for the month's jobs to load before deciding which it is.
+  await expect(job.or(more).first()).toBeVisible();
+  if (!(await job.isVisible())) await more.click();
+  await job.click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+});
+
 test("managers deactivate technicians only once their jobs are reassigned", async ({ page }) => {
   await demoSignIn(page, "manager Rahman");
   await page.goto("/team");

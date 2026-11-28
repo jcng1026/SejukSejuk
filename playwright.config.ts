@@ -18,6 +18,10 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     // Technicians work on phones: run the same flows at a 375px-class viewport.
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    // And on Safari's engine at an iPhone's size, touch and pixel density (no Xcode on Windows).
+    // Playwright's WebKit runs these flows markedly slower than Chromium when all three
+    // projects share the machine, so it gets twice the default 30 s per test.
+    { name: "iphone", use: { ...devices["iPhone 15"] }, timeout: 60_000 },
   ],
   webServer: {
     command: isCI ? "npm run start" : "npm run dev",

@@ -7,7 +7,7 @@ export function LoginHero() {
   return (
     <section
       aria-labelledby="login-headline"
-      className="login-hero flex flex-col justify-between gap-10 p-8 md:p-12"
+      className="login-hero flex flex-col justify-between gap-10 p-8 lg:p-12"
     >
       <p className="flex items-center gap-2 font-bold">
         <span aria-hidden="true" className="inline-block size-6 rounded-lg bg-primary" />
@@ -15,7 +15,7 @@ export function LoginHero() {
       </p>
 
       <div>
-        <h1 id="login-headline" className="max-w-[12ch] text-5xl leading-none md:text-6xl">
+        <h1 id="login-headline" className="max-w-[12ch] text-5xl leading-none lg:text-6xl">
           {words.map((word, index) => (
             <span
               key={`${word}-${index}`}

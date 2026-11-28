@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { createOrder as createOrderFor, openStaffMenuOnPhone, projectTechnician } from "./helpers";
+
 async function demoSignIn(page: Page, who: string): Promise<void> {
   await page.goto("/login");
   await page.getByRole("button", { name: `Sign in as ${who}` }).click();
@@ -69,12 +71,18 @@ test.describe("admin", () => {
     const customer = `E2E Search ${Date.now()}`;
     await createOrder(page, customer);
 
-    // The top-bar search box submits to the order list.
-    await page.getByLabel("Search orders").fill(customer);
-    await page.getByLabel("Search orders").press("Enter");
+    // The top-bar search box (in the Menu sheet on phones) submits to the order list.
+    await openStaffMenuOnPhone(page);
+    // By role, so the hidden desktop box does not also match on phones.
+    const search = page.getByRole("searchbox", { name: "Search orders" });
+    await search.fill(customer);
+    await search.press("Enter");
     await expect(page).toHaveURL(/\/orders\?q=/);
     await expect(page.getByText("1 order", { exact: true })).toBeVisible();
-    await expect(page.getByRole("cell", { name: customer })).toBeVisible();
+    // A table row on desktop, a card on phones.
+    await expect(
+      page.getByRole("main").getByText(customer).locator("visible=true").first(),
+    ).toBeVisible();
   });
 });
 
@@ -96,4 +104,86 @@ test("technicians cannot open the staff order screens", async ({ page }) => {
   await demoSignIn(page, "technician Ali");
   await page.goto("/orders");
   await expect(page).toHaveURL(/\/tech$/);
+});
+
+test.describe("order list and form details", () => {
+  test.beforeEach(async ({ page }) => demoSignIn(page, "admin Aisyah"));
+
+  test("the service types come from the lookup table (FR-ORD-13)", async ({ page }) => {
+    await page.goto("/orders/new");
+    const options = await page.getByLabel("Service type").locator("option").allInnerTexts();
+    // The seeded service_types rows, in id order (also asserted in supabase/tests/orders).
+    expect(options.slice(1)).toEqual([
+      "Installation",
+      "Aircond Cleaning / Servicing",
+      "Repair",
+      "Gas Refill",
+      "Inspection / Troubleshooting",
+      "Other",
+    ]);
+  });
+
+  test("the technician picker counts each technician's jobs that day (FR-ORD-6)", async ({
+    page,
+  }, testInfo) => {
+    // One technician per browser project, on a date no other test uses, so parallel runs never meet.
+    const technician = projectTechnician(testInfo.project.name);
+    const offsetDays = 400 + (Math.floor(Date.now() / 1000) % 500);
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(
+      new Date(Date.now() + offsetDays * 86_400_000),
+    );
+    const countOn = async (): Promise<number> => {
+      await page.goto("/orders/new");
+      // Let the form hydrate first: a date typed before then changes no schedules.
+      await page.waitForLoadState("networkidle");
+      // Changing the date reloads that day's schedules (a server action POST); wait for it,
+      // or the counts are still the default date's.
+      const reloaded = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" && response.url().includes("/orders/new"),
+      );
+      await page.getByLabel("Date").fill(date);
+      await reloaded;
+      await expect(page.getByText("Job counts are for the job's date.")).toBeVisible();
+      const label = await page
+        .getByLabel("Technician")
+        .locator("option", { hasText: technician })
+        .innerText();
+      return Number(/· (\d+) jobs?$/.exec(label)?.[1]);
+    };
+
+    const before = await countOn();
+    await createOrderFor(page, `E2E Day load ${Date.now()}`, { technician, date });
+    expect(await countOn()).toBe(before + 1);
+
+    // The Reassign dialog counts the same way, for the job's own date: on another job that
+    // day (Ali's), our technician shows the new total.
+    await createOrderFor(page, `E2E Day load reassign ${Date.now()}`, { technician: "Ali", date });
+    await page.getByRole("button", { name: "Reassign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Reassign technician" });
+    await expect(
+      dialog
+        .getByLabel("Technician")
+        .locator("option", { hasText: `${technician} · ${before + 1} job` }),
+    ).toHaveCount(1);
+  });
+
+  test("lists 25 orders a page, Closed ones included (FR-ORD-11)", async ({ page }) => {
+    await page.goto("/orders");
+    // One link per order: a table row on desktop, a card on phones (hidden copies drop out).
+    const orderLinks = page.getByRole("main").getByRole("link", { name: /^ORD-/ });
+    await expect(orderLinks).toHaveCount(25);
+    await expect(page.getByText(/^Page 1 of \d+$/)).toBeVisible();
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible();
+    await expect(orderLinks.first()).toBeVisible();
+
+    // A Closed order also turns up in the unfiltered list when searched for.
+    await page.goto("/orders?status=closed");
+    const closedNo = (await orderLinks.first().innerText()).match(/ORD-\d{6}-\d{4}/)?.[0] ?? "";
+    expect(closedNo).not.toBe("");
+    await page.goto(`/orders?q=${closedNo}`);
+    await expect(page.getByText("1 order", { exact: true })).toBeVisible();
+    await expect(orderLinks.first()).toContainText(closedNo);
+  });
 });

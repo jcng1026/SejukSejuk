@@ -1,6 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { createOrder, demoSignIn, mytToday } from "./helpers";
+import {
+  createOrder,
+  demoSignIn,
+  isSeverityThenOldest,
+  jobDoneOrder,
+  mytToday,
+  severityAndTime,
+} from "./helpers";
 
 async function clearBell(page: Page): Promise<void> {
   await page.getByRole("button", { name: /^Notifications, \d+ unread$/ }).click();
@@ -92,12 +99,12 @@ test("job done reaches the office live, then the manager reviews, flags and clos
   await expect(manager.getByRole("button", { name: `Close ${orderNo}` })).toHaveCount(0);
 });
 
-test("the manager must give a reason to send a job back", async ({ page }) => {
+test("the manager must give a reason to send a job back", async ({ browser, page }) => {
+  // The test's own job: the three browser projects run at once and must not share one.
+  const { orderNo } = await jobDoneOrder(browser, `E2E Send back ${Date.now()}`);
   await demoSignIn(page, "manager Rahman");
   await page.goto("/review");
-  const sendBack = page.getByRole("button", { name: /^Send back ORD-/ }).first();
-  const orderNo = ((await sendBack.getAttribute("aria-label")) ?? "").replace("Send back ", "");
-  await sendBack.click();
+  await page.getByRole("button", { name: `Send back ${orderNo}` }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Send back" }).click();
   await expect(dialog.getByText("Say what needs redoing.")).toBeVisible();
@@ -111,4 +118,81 @@ test("admins see the review queue but cannot approve", async ({ page }) => {
   await page.goto("/review");
   await expect(page.getByText("Only managers can approve or send back.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Approve ORD-/ })).toHaveCount(0);
+});
+
+test("the manager can approve straight from the order page", async ({ browser, page }) => {
+  const { id, orderNo } = await jobDoneOrder(browser, `E2E Approve ${Date.now()}`);
+  await demoSignIn(page, "manager Rahman");
+  await page.goto("/review");
+  await page
+    .getByRole("region", { name: /^Awaiting review/ })
+    .getByRole("link", { name: orderNo })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${id}$`));
+  await page.getByRole("button", { name: `Approve ${orderNo}` }).click();
+  await expect(page.getByRole("button", { name: `Close ${orderNo}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Approve ${orderNo}` })).toHaveCount(0);
+});
+
+test("the review queue lists flagged jobs first (High → Low), then the oldest", async ({
+  page,
+}) => {
+  await demoSignIn(page, "manager Rahman");
+  await page.goto("/review");
+  const items = page.getByRole("region", { name: /^Awaiting review/ }).getByRole("listitem");
+  await expect(items.first()).toBeVisible();
+  const rows = await severityAndTime(items);
+  expect(rows.length).toBeGreaterThan(2);
+  // The seed has flagged and unflagged jobs, so the order is really tested.
+  expect(new Set(rows.map(([rank]) => rank)).size).toBeGreaterThan(1);
+  expect(isSeverityThenOldest(rows), JSON.stringify(rows)).toBe(true);
+});
+
+test("the open flags list sorts High → Medium → Low, then oldest", async ({ page }) => {
+  await demoSignIn(page, "manager Rahman");
+  await page.goto("/flags");
+  const items = page.getByRole("main").getByRole("listitem");
+  await expect(items.first()).toBeVisible();
+  const rows = await severityAndTime(items);
+  expect(new Set(rows.map(([rank]) => rank))).toEqual(new Set([0, 1, 2]));
+  expect(isSeverityThenOldest(rows), JSON.stringify(rows)).toBe(true);
+});
+
+test("a High flag chimes for the office, live (FR-NOT-4)", async ({ browser, page }) => {
+  // Counts the notes the app starts, which is what the manager would hear.
+  await page.addInitScript(() => {
+    const counted = window as unknown as { notes: number };
+    counted.notes = 0;
+    if (!("AudioContext" in window)) return;
+    const original = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function (this: AudioContext) {
+      const oscillator = original.call(this);
+      const start = oscillator.start.bind(oscillator);
+      oscillator.start = (...args: Parameters<OscillatorNode["start"]>) => {
+        counted.notes += 1;
+        start(...args);
+      };
+      return oscillator;
+    };
+  });
+  const notes = () => page.evaluate(() => (window as unknown as { notes: number }).notes);
+  const canListen = await page.evaluate(() => "AudioContext" in window);
+  test.skip(!canListen, "Playwright's WebKit build for Windows has no Web Audio (iOS Safari does)");
+
+  await demoSignIn(page, "manager Rahman");
+  // Browsers allow sound only after the user has interacted with the page; the app listens
+  // for that first tap once it has hydrated, so tap only then.
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("heading", { level: 1 }).click();
+  const before = await notes();
+
+  // Paid RM 100 of RM 180: the job comes in with a High "short" flag.
+  const { orderNo } = await jobDoneOrder(browser, `E2E Chime ${Date.now()}`, { paidRm: "100" });
+  // First the flag arrives over Realtime (the bell's list only changes on a live event)…
+  await page.getByRole("button", { name: /^Notifications, \d+ unread$/ }).click();
+  await expect(page.getByText(orderNo).first(), "High flag delivered live").toBeVisible({
+    timeout: 15_000,
+  });
+  // …and with it the High-flag chime: three notes (other tests' High flags may add more).
+  await expect.poll(notes, { message: "chime played" }).toBeGreaterThanOrEqual(before + 3);
 });

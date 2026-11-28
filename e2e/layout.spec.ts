@@ -1,0 +1,157 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { createOrder, demoSignIn } from "./helpers";
+
+// NFR-1: a phone layout below 1024px and a desktop layout from 1024px, for every role.
+// Runs on every project: desktop Chrome, Pixel 7 (Chromium) and iPhone 15 (WebKit).
+
+const STAFF_PAGES = [
+  "/home",
+  "/orders",
+  "/orders/new",
+  "/review",
+  "/flags",
+  "/calendar",
+  "/dashboard",
+  "/team",
+  "/audit",
+  "/ai-log",
+];
+const TECH_PAGES = ["/tech", "/tech/upcoming", "/tech/history"];
+/** WCAG 2.5.5 / NFR-1 touch target for the technician's phone screens. */
+const TOUCH_PX = 44;
+
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 1024;
+
+/** How far the page itself scrolls sideways (0 = fits). Wide tables scroll inside their own box. */
+function sidewaysOverflow(page: Page): Promise<number> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+}
+
+function expectTouchSize(name: string, box: { width: number; height: number } | null): void {
+  expect(box, `${name} is on screen`).not.toBeNull();
+  expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(TOUCH_PX);
+  expect(box!.width, `${name} width`).toBeGreaterThanOrEqual(TOUCH_PX);
+}
+
+for (const { who, home } of [
+  { who: "manager Rahman", home: /\/home$/ },
+  { who: "technician Ali", home: /\/tech$/ },
+]) {
+  test(`${who} gets the phone or desktop layout to match the screen`, async ({ page }) => {
+    await demoSignIn(page, who);
+    await expect(page).toHaveURL(home);
+    const topNav = page.getByRole("banner").getByRole("navigation");
+    // Hidden elements drop out of getByRole, so these counts check what is on screen.
+    await expect(topNav).toHaveCount(isPhone(page) ? 0 : 1);
+    if (who.startsWith("technician")) {
+      // Exactly one "Jobs" nav shows: the bottom tabs on a phone, the header pills on desktop.
+      await expect(page.getByRole("navigation", { name: "Jobs" })).toHaveCount(1);
+    } else {
+      await expect(page.getByRole("button", { name: "Menu" })).toHaveCount(isPhone(page) ? 1 : 0);
+    }
+  });
+}
+
+// One test per page: each gets its own time budget and they run in parallel.
+for (const path of STAFF_PAGES) {
+  test(`the staff page ${path} does not scroll sideways`, async ({ page }) => {
+    await demoSignIn(page, "manager Rahman");
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(1);
+  });
+}
+
+for (const path of TECH_PAGES) {
+  test(`the technician page ${path} does not scroll sideways`, async ({ page }) => {
+    await demoSignIn(page, "technician Ali");
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(1);
+  });
+}
+
+test("the order page and the technician's job page do not scroll sideways", async ({
+  browser,
+  page,
+}) => {
+  const office = await browser.newPage();
+  await demoSignIn(office, "admin Aisyah");
+  const orderId = await createOrder(office, `E2E Layout ${Date.now()}`, { technician: "Ali" });
+  await office.close();
+
+  await demoSignIn(page, "manager Rahman");
+  await page.goto(`/orders/${orderId}`);
+  await page.waitForLoadState("networkidle");
+  expect(await sidewaysOverflow(page), "order page").toBeLessThanOrEqual(1);
+
+  await demoSignIn(page, "technician Ali");
+  await page.goto(`/tech/jobs/${orderId}`);
+  await page.waitForLoadState("networkidle");
+  expect(await sidewaysOverflow(page), "job page").toBeLessThanOrEqual(1);
+});
+
+test("on a phone the technician's job tabs are easy to tap", async ({ page }) => {
+  test.skip(!isPhone(page), "Phone layout only: desktop uses header pills");
+  await demoSignIn(page, "technician Ali");
+  const tabs = page.getByRole("navigation", { name: "Jobs" }).getByRole("link");
+  await expect(tabs).toHaveCount(3);
+  for (const tab of await tabs.all()) {
+    expectTouchSize(await tab.innerText(), await tab.boundingBox());
+  }
+});
+
+test("on a phone the job's main action is pinned at the bottom, with large Navigate and Call buttons", async ({
+  browser,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Phone layout only: on desktop the action follows the content");
+  // The test's own job, so there is always one waiting to be started.
+  const office = await browser.newPage();
+  await demoSignIn(office, "admin Aisyah");
+  const orderId = await createOrder(office, `E2E Pinned ${Date.now()}`, { technician: "Ali" });
+  await office.close();
+
+  await demoSignIn(page, "technician Ali");
+  await page.goto(`/tech/jobs/${orderId}`);
+  const startJob = page.getByRole("button", { name: "Start job" });
+  expectTouchSize("Start job", await startJob.boundingBox());
+  for (const name of ["Navigate", /^Call /]) {
+    expectTouchSize(String(name), await page.getByRole("link", { name }).boundingBox());
+  }
+
+  // In the bottom quarter of the screen, at the top of the page and after scrolling to its end.
+  const viewportHeight = page.viewportSize()!.height;
+  for (const scrollTo of ["top", "end"]) {
+    if (scrollTo === "end") {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    }
+    await expect(startJob).toBeInViewport();
+    const box = await startJob.boundingBox();
+    expect(box!.y, `Start job near the bottom (${scrollTo})`).toBeGreaterThan(
+      viewportHeight * 0.75 - box!.height,
+    );
+  }
+});
+
+test("a tablet under 1024px gets the phone layout", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await demoSignIn(page, "manager Rahman");
+  await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("navigation")).toHaveCount(0);
+  expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(1);
+});
+
+test("the phone Menu closes when the screen grows into the desktop layout", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await demoSignIn(page, "manager Rahman");
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
+  await expect(page.getByRole("banner").getByRole("navigation", { name: "Main" })).toBeVisible();
+});

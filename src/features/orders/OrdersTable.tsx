@@ -21,16 +21,17 @@ export async function OrdersTable({ filters }: { filters: OrderFilters }) {
     <div className="flex flex-col gap-4">
       <form
         method="get"
-        className="flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-4"
+        // Two columns of full-width fields on phones; one row of fields on desktop.
+        className="grid grid-cols-2 items-end gap-3 rounded-2xl border bg-card p-4 lg:flex lg:flex-wrap"
         role="search"
       >
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="col-span-2 flex flex-col gap-1 text-sm">
           <span className="font-medium">Search</span>
           <input
             name="q"
             defaultValue={filters.q}
             placeholder="Order no, name or phone"
-            className={`${SELECT_CLASS} w-64`}
+            className={`${SELECT_CLASS} lg:w-64`}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -68,7 +69,7 @@ export async function OrdersTable({ filters }: { filters: OrderFilters }) {
           <span className="font-medium">To</span>
           <input type="date" name="to" defaultValue={filters.to} className={SELECT_CLASS} />
         </label>
-        <label className="flex h-9 items-center gap-2 text-sm font-medium">
+        <label className="col-span-2 flex h-9 items-center gap-2 text-sm font-medium">
           <input
             type="checkbox"
             name="flagged"
@@ -90,7 +91,44 @@ export async function OrdersTable({ filters }: { filters: OrderFilters }) {
         {total} {total === 1 ? "order" : "orders"}
       </p>
 
-      <div className="overflow-x-auto rounded-2xl border bg-card">
+      {/* Phones: one card per order. Desktop: the full table. */}
+      <ul className="flex flex-col gap-2 lg:hidden">
+        {rows.map((row) => {
+          const severity = topOpenSeverity(row.flags);
+          return (
+            <li key={row.id}>
+              <Link
+                href={`/orders/${row.id}`}
+                className="flex flex-col gap-1 rounded-2xl border bg-card p-4 text-sm hover:bg-background"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-primary">
+                    {row.orderNo}
+                  </span>
+                  <StatusBadge status={row.status} />
+                </span>
+                <span className="font-semibold">
+                  {row.customerName} · {row.serviceType}
+                </span>
+                <span className="text-muted-foreground">
+                  {formatMytWhen(row.scheduledAt)} · {row.technicianName ?? "Unassigned"}
+                </span>
+                <span className="flex items-center justify-between gap-2">
+                  {severity ? <FlagChip severity={severity} /> : <span />}
+                  <span className="font-semibold">{formatSen(row.finalSen ?? row.quotedSen)}</span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+        {rows.length === 0 && (
+          <li className="rounded-2xl border bg-card px-4 py-10 text-center text-muted-foreground">
+            No orders match these filters.
+          </li>
+        )}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-2xl border bg-card lg:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b text-left text-xs text-muted-foreground">

@@ -50,6 +50,47 @@ describe("audit trail", () => {
     expect(update?.after?.technician_id).toBe(userId("john"));
   });
 
+  it("records completions, payments and flags too, each with its actor", async () => {
+    const ali = await signInAs("ali");
+    const order = await createOrder(admin);
+    expect((await ali.rpc("start_job", { p_order_id: order.id })).error).toBeNull();
+    const completed = await ali.rpc("complete_job", {
+      p_order_id: order.id,
+      p_work_done: "Chemical wash",
+      p_extra_sen: 0,
+      p_remarks: null,
+      p_payment_amount_sen: 25000,
+      p_payment_method: "cash",
+    });
+    expect(completed.error).toBeNull();
+    const raised = await manager
+      .rpc("raise_flag", { p_order_id: order.id, p_severity: "medium", p_message: "Check the wiring" })
+      .single<{ id: string }>();
+    expect(raised.error).toBeNull();
+    const resolved = await manager.rpc("resolve_flag", {
+      p_flag_id: raised.data?.id,
+      p_note: "Checked on site",
+    });
+    expect(resolved.error).toBeNull();
+
+    const rows = await history(order.id);
+    const find = (table: string, action: string) =>
+      rows.filter((row) => row.table_name === table && row.action === action);
+    expect(find("completions", "INSERT")).toEqual([
+      expect.objectContaining({ actor_id: userId("ali") }),
+    ]);
+    expect(find("payments", "INSERT")).toEqual([
+      expect.objectContaining({ actor_id: userId("ali") }),
+    ]);
+    // The manager's flag: raised, then resolved with before and after values.
+    const flagInserts = find("flags", "INSERT").filter((row) => row.actor_id === userId("rahman"));
+    expect(flagInserts).toHaveLength(1);
+    const flagUpdate = find("flags", "UPDATE").at(-1);
+    expect(flagUpdate).toMatchObject({ actor_id: userId("rahman") });
+    expect(flagUpdate?.before?.status).toBe("open");
+    expect(flagUpdate?.after?.status).toBe("resolved");
+  });
+
   it("cannot be written or edited by any signed-in user", async () => {
     const insert = await manager.from("audit_log").insert({ table_name: "orders", action: "FAKE" });
     expect(insert.error?.code).toBe("42501");

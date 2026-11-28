@@ -109,13 +109,13 @@ Status: Draft for approval · Priority: **M** Must, **S** Should, **C** Could (s
 | FR-AI-6 | M | Rate limit 20 questions / user / hour; ≤ 3 turns of history. | |
 | FR-AI-7 | M | Supported questions include: jobs by technician and period; top technician; jobs completed today; flags; workload / "who might be overloaded" (SQL computes, AI explains). | |
 | FR-AI-8 | M | Blocked request log (user, role, stage, reason, input, time), manager-only. | |
-| FR-AI-9 | M | If the AI provider fails, reply "Assistant unavailable" — no fallback provider, no partial data. | |
+| FR-AI-9 | M | If the AI provider fails, reply "Assistant unavailable" (on a provider rate limit, "The assistant is busy right now… try again in a minute") — no fallback provider, no partial data. | |
 | FR-AI-10 | M | AI may return customer name, phone and address only to Admin, Manager, or the technician currently assigned to that order. Free-text fields (problem description, remarks, notes, work done) are never returned. | Technician asking for another technician's customer phone gets "I don't have that data"; after reassignment the old technician loses access. |
 
 ## 3. Non-functional requirements
 | ID | Requirement |
 |---|---|
-| NFR-1 Responsive | Technician screens mobile-first (375px), touch targets ≥ 44px, primary action pinned bottom. Admin/Manager desktop-first, usable on tablet/phone. |
+| NFR-1 Responsive | Every role gets a phone layout on phones and a desktop layout on desktops (switch at 1024px). Technician screens mobile-first (375px), touch targets ≥ 44px, primary action pinned bottom on phones. Admin/Manager desktop-first, with a compact phone layout (Menu sheet, order cards); tablets under 1024px get the phone layout. |
 | NFR-2 Performance | LCP < 2.5 s on 4G for technician home; app-page JS < 300 KB gz. |
 | NFR-3 Security | RLS default-deny on every table; service-role key server-only; no secrets in repo; CSP and security headers; server-side validation of every input. |
 | NFR-4 Traceability | Every state change has actor, timestamp and (where required) reason. |

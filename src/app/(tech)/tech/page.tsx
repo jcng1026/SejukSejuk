@@ -38,7 +38,7 @@ export default async function TechnicianTodayPage() {
           <h2 id="later-heading" className="text-sm font-semibold text-muted-foreground">
             Later today
           </h2>
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2 xl:grid-cols-3">
             {later.map((job) => (
               <JobRow key={job.id} job={job} />
             ))}

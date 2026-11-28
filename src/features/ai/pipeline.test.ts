@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Role } from "@/lib/roles";
 
 import { MAX_TOOL_CALLS } from "./agent";
-import { AiUnavailable, type Llm, type LlmReply, type LlmRequest } from "./llm";
-import { answerQuestion, BLOCKED_MESSAGE, type PipelineDeps } from "./pipeline";
+import { AiBusy, AiUnavailable, type Llm, type LlmReply, type LlmRequest } from "./llm";
+import { answerQuestion, BLOCKED_MESSAGE, BUSY_MESSAGE, type PipelineDeps } from "./pipeline";
 
 const JOB = {
   order_no: "ORD-261128-0007",
@@ -196,6 +196,17 @@ describe("answerQuestion", () => {
       "judge unavailable: timeout",
       "How many jobs today?",
     );
+  });
+
+  it("says the assistant is busy, not broken, when the provider rate-limits us", async () => {
+    const busy: Llm = async () => {
+      throw new AiBusy("provider returned 429 rate_limit_exceeded");
+    };
+    const { value } = deps(busy);
+    expect(await answerQuestion(value, "How many jobs today?", [])).toEqual({
+      ok: false,
+      error: { code: "AI_UNAVAILABLE", message: BUSY_MESSAGE },
+    });
   });
 
   it("refuses once the hourly limit is used, before anything else runs", async () => {

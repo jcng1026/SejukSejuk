@@ -6,10 +6,14 @@
 |---|---|---|---|
 | Unit + property | Vitest, fast-check | `src/**/*.test.ts` | Pure rules: money, phone, MYT dates and periods, schedule layout, filters, audit diffs, AI screens, tool authorisation, guardrail pipeline (scripted fake model), security headers |
 | Database | Vitest against local Supabase | `supabase/tests/*.test.ts` | RPCs, state machine, RLS per role, audit trail, flag rules, KPIs, AI tools and contact rule, rate limit, blocked log |
-| End-to-end | Playwright, desktop Chrome + Pixel 7 | `e2e/*.spec.ts` | Real user journeys on the production build |
-| Accessibility | axe-core (WCAG 2.2 A/AA) | `e2e/a11y.spec.ts` | Sign-in, every staff page, order page, AI panel, technician screens |
+| End-to-end | Playwright on three projects: desktop Chrome, Pixel 7 (Chromium) and iPhone 15 (WebKit, Safari's engine) | `e2e/*.spec.ts` | Real user journeys on the production build, on desktop and on both phone simulators |
+| Layout | Playwright, same three projects | `e2e/layout.spec.ts` | Phone layout below 1024px and desktop layout above it for every role; no page scrolls sideways; touch targets ≥ 44px; the technician's main action pinned in view |
+| Accessibility | axe-core (WCAG 2.2 A/AA) + keyboard and motion checks | `e2e/a11y.spec.ts` | axe on sign-in, every staff page, order page, AI panel, technician screens; keyboard-only navigation; `prefers-reduced-motion` |
+| Performance | Playwright + Chrome DevTools throttling | `e2e/performance.spec.ts` | Technician home on a first visit over slow 4G: LCP < 2.5 s; JS < 300 KB gzipped (Chromium phone project) |
+| Licensing | Vitest | `src/lib/licences.test.ts` | Every npm package's licence is allowed; no font files committed; the ITF font loads from its CDN; `CREDITS.md` up to date |
 | Security | Playwright | `e2e/security.spec.ts`, `e2e/ai.spec.ts` | Security headers present, no CSP violations, API refuses anonymous / cross-site / non-JSON calls |
 | AI attacks | All of the above | [ai-attack-cases.md](ai-attack-cases.md) | 22 attack cases mapped to the test that blocks each |
+| AI question types | Playwright, real Groq, opt-in (`AI_EVAL=1`) | `e2e/ai-questions.spec.ts` | Each FR-AI-7 question type is answered from the right tool |
 | Live checks | Browser, real Groq | Manual, recorded in [09](09-test-report.md) | Answers match SQL; contact rule; attacks blocked |
 
 DB tests run file by file (`fileParallelism: false`): they share one database and some state is global.
@@ -21,6 +25,10 @@ DB tests run file by file (`fileParallelism: false`): they share one database an
 - Database rules are tested through the same RPCs the app calls, signed in as each seeded role, so RLS is part of every test.
 - E2E tests use one-click demo sign-in and create their own uniquely named orders, so they can run in parallel.
 - Tests assert on behaviour users see (roles, labels, text), not on CSS classes.
+- **Every UI change is checked on the phone simulators too**, not just on desktop: the iPhone 15 (WebKit) and Pixel 7 (Chromium) projects run the e2e suite next to desktop Chrome, and `layout.spec.ts` asserts the phone layout itself. These are Playwright device profiles (screen size, touch, pixel density, the browser engine), not real devices; Xcode's iOS Simulator needs macOS, so Playwright's WebKit stands in for iOS Safari. Exceptions, each skipped with its reason: phone-only and desktop-only checks, the performance budgets (Chromium phone project only), keyboard link checks on WebKit, and the opt-in AI question test (desktop only).
+- Known gaps of Playwright's WebKit build on Windows, recorded on the tests that meet them: it has no Web Audio (the sound test checks the saved switch but cannot listen there), and like Safari it leaves links out of the Tab order (keyboard link checks run on Chromium).
+- Tests that change per-user state (the sound switch) or count a technician's jobs use a different technician per project (`projectTechnician`), and tests that approve or send back a job make their own (`jobDoneOrder`), so the three projects can run in parallel. The ordering tests read the seeded review queue and flags list, which hold every severity.
+- Locally `npm run test:e2e` uses the dev server; `CI=1` serves the production build, which the performance budgets require (they skip otherwise).
 
 ## Environments and entry/exit
 
@@ -34,4 +42,4 @@ DB tests run file by file (`fileParallelism: false`): they share one database an
 
 ## Out of scope
 
-Load testing; cross-browser beyond Chromium; real WhatsApp delivery (deep links only); throttled-network performance runs.
+Load testing; Firefox; real iOS and Android devices (simulated with Playwright device profiles); real WhatsApp delivery (deep links only).

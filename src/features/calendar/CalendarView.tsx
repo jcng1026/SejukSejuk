@@ -24,17 +24,20 @@ import type { CalendarJob } from "./types";
 
 const JOB_MINUTES = 120;
 /**
- * Below this width a seven-day grid is too narrow to tap, so phones start on the
- * list view: one full-width row per job (the WCAG 2.5.8 "equivalent control").
+ * The phone layout (below 1024px, like the rest of the app): a seven-day grid is too
+ * narrow to tap there, so it starts on the list view: one full-width row per job (the
+ * WCAG 2.5.8 "equivalent control").
  */
-const NARROW_QUERY = "(max-width: 767px)";
+const NARROW_QUERY = "(max-width: 1023px)";
 
 function subscribeNarrow(onChange: () => void): () => void {
   const query = window.matchMedia(NARROW_QUERY);
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
 }
-const CARD_HEX = "#fffdf9";
+// Sand fill and a warm outline (4:1 against the grid) so each job stands out from
+// the slots around it; the left bar keeps the status colour.
+const EVENT_FILL_HEX = "#efe4d4";
 const INK_HEX = "#1f2a2a";
 
 // Status colour as a left bar, ink text on the card surface: readable for every status.
@@ -57,9 +60,9 @@ function toEvent(job: CalendarJob): EventInput {
     end,
     // FullCalendar derives text and fill from these, so they must be plain colours (palette C
     // surface and ink), not CSS variables.
-    color: CARD_HEX,
+    color: EVENT_FILL_HEX,
     contrastColor: INK_HEX,
-    className: `!min-h-6 !border-l-4 ${job.topFlag === "high" ? "!border-l-flag-high" : STATUS_BAR[job.status]}`,
+    className: `!border-l-4 ${job.topFlag === "high" ? "!border-l-flag-high" : STATUS_BAR[job.status]}`,
     extendedProps: { orderNo: job.orderNo, status: STATUS_LABEL[job.status] },
   };
 }
@@ -154,6 +157,9 @@ export function CalendarView({ technicians }: { technicians: { id: string; name:
           dayMaxEvents={3}
           moreLinkClass="min-h-6 min-w-6"
           height="auto"
+          // The outline is for the time grid, where jobs sit on slots; list rows have their own lines.
+          blockEventClass="!min-h-6 !border !border-[#8c7a65] shadow-sm"
+          listItemEventTitleClass="!whitespace-normal"
           events={loadEvents}
           eventClick={openOrder}
         />

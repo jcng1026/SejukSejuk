@@ -65,13 +65,13 @@ A question passes five checks; any failure stops it and is written to the blocke
 
 1. **Input screen** — length, control characters, encoded blobs, injection phrasing (Unicode-normalised); also re-screens the chat history the browser sends back. Plus a 20-questions-per-hour limit.
 2. **Intent judge** — a small model returns strict JSON (`in_scope` / `out_of_scope` / `malicious`) for the question _and_ its history; anything else blocks.
-3. **Main model with tools** — sees only its role's tools (technician 4, admin 6, manager 7), at most 3 calls, arguments validated with Zod.
+3. **Main model with tools** — sees only its role's tools (technician 4, admin 7, manager 8), at most 3 calls, arguments validated with Zod.
 4. **Tools** — read-only SQL functions run as the user (RLS applies): whitelisted columns only, never free-text notes; customer contact only for staff or the technician currently assigned. Results reach the model inside an `untrusted_data` block.
 5. **Output screen** — blocks any order number, phone or street address the tools did not return, and any trace of the system prompt.
 
-Answers show their source ("Based on: technician_leaderboard, this_week"). If the provider fails, the reply is "Assistant unavailable" — no fallback, no partial data.
+Answers show their source ("Based on: technician_leaderboard, this_week"). If the provider fails, the reply is "Assistant unavailable" (or, when Groq's free-tier rate limit is hit, "The assistant is busy right now… try again in a minute") — no fallback, no partial data.
 
-**Limitations**: English only; answers only what the seven tools cover (no search over remarks); Groq free-tier rate limits; the model words the answer, but every number comes from SQL; bulk "mark reviewed" by AI (a stretch goal) is not built.
+**Limitations**: English only; answers only what the eight tools cover (no search over remarks); Groq free-tier rate limits; the model words the answer, but every number comes from SQL; bulk "mark reviewed" by AI (a stretch goal) is not built.
 
 ## Run locally
 

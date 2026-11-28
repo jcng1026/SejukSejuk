@@ -9,7 +9,8 @@ export default function StaffLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={<StaffTopBarFallback />}>
         <StaffTopBar />
       </Suspense>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-6">{children}</main>
+      {/* Bottom padding keeps the last item clear of the round AI button. */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 lg:px-6">{children}</main>
       <Suspense fallback={null}>
         <AiLauncher />
       </Suspense>
