@@ -1,6 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { createOrder, demoSignIn, mytToday, projectTechnician } from "./helpers";
+import {
+  closeExtraContexts,
+  createOrder,
+  demoSignIn,
+  mytToday,
+  projectTechnician,
+} from "./helpers";
+
+test.afterEach(closeExtraContexts);
 
 // 1×1 transparent PNG.
 const PNG = Buffer.from(

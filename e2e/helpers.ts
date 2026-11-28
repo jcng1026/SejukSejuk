@@ -132,3 +132,24 @@ export function isSeverityThenOldest(rows: [number, number][]): boolean {
       i === 0 || rows[i - 1][0] < rank || (rows[i - 1][0] === rank && rows[i - 1][1] <= time),
   );
 }
+
+/**
+ * Closes every context a test opened besides its own page's (office and phone pages from
+ * browser.newPage()). Register with test.afterEach in specs that open them: left open, they
+ * pile up for the worker's lifetime and the browser runs out of resources.
+ */
+export async function closeExtraContexts({
+  browser,
+  page,
+}: {
+  browser: Browser;
+  page: Page;
+}): Promise<void> {
+  const own = page.context();
+  await Promise.all(
+    browser
+      .contexts()
+      .filter((context) => context !== own)
+      .map((context) => context.close()),
+  );
+}

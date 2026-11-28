@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-import { createOrder, demoSignIn, mytToday } from "./helpers";
+import { closeExtraContexts, createOrder, demoSignIn, mytToday } from "./helpers";
+
+test.afterEach(closeExtraContexts);
 
 test("the staff home shows today's tiles, schedule and review queue", async ({ page }) => {
   await demoSignIn(page, "admin Aisyah");

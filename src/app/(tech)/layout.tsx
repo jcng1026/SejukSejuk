@@ -43,7 +43,8 @@ export default function TechLayout({ children }: LayoutProps<"/">) {
     // Phone layout below 1024px (one column, bottom tabs); desktop layout above it (top nav, wide page).
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background lg:max-w-none">
       <TechHeader />
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 py-4 lg:px-6 lg:pt-6 lg:pb-24">
+      {/* On desktop the right gutter and bottom padding keep content clear of the AI button. */}
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 py-4 lg:pt-6 lg:pr-24 lg:pb-24 lg:pl-6">
         <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>{children}</Suspense>
       </main>
       {/* usePathname reads the URL, which Cache Components requires inside Suspense. */}

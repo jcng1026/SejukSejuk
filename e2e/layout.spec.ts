@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { createOrder, demoSignIn } from "./helpers";
+import { closeExtraContexts, createOrder, demoSignIn } from "./helpers";
+
+test.afterEach(closeExtraContexts);
 
 // NFR-1: a phone layout below 1024px and a desktop layout from 1024px, for every role.
 // Runs on every project: desktop Chrome, Pixel 7 (Chromium) and iPhone 15 (WebKit).
@@ -155,3 +157,31 @@ test("the phone Menu closes when the screen grows into the desktop layout", asyn
   await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
   await expect(page.getByRole("banner").getByRole("navigation", { name: "Main" })).toBeVisible();
 });
+
+// On desktop the round AI button must never sit on top of a link or button (WCAG 2.5.8:
+// a covered target is a smaller target). Phones scroll content clear of it instead.
+for (const { who, path } of [
+  { who: "technician Ali", path: "/tech/upcoming" },
+  { who: "manager Rahman", path: "/review" },
+  { who: "manager Rahman", path: "/flags" },
+]) {
+  test(`on desktop the AI button covers nothing on ${path}`, async ({ page }) => {
+    test.skip(isPhone(page), "Desktop layout only");
+    await demoSignIn(page, who);
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const ai = await page.getByRole("button", { name: "Ask AI" }).boundingBox();
+    expect(ai).not.toBeNull();
+    const covered = await page.getByRole("main").evaluate((main, button) => {
+      const overlaps = (rect: DOMRect) =>
+        rect.left < button.x + button.width &&
+        rect.right > button.x &&
+        rect.top < button.y + button.height &&
+        rect.bottom > button.y;
+      return [...main.querySelectorAll("a, button")]
+        .filter((element) => overlaps(element.getBoundingClientRect()))
+        .map((element) => element.textContent?.trim().slice(0, 40));
+    }, ai!);
+    expect(covered).toEqual([]);
+  });
+}

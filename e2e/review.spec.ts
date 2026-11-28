@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  closeExtraContexts,
   createOrder,
   demoSignIn,
   isSeverityThenOldest,
@@ -8,6 +9,8 @@ import {
   mytToday,
   severityAndTime,
 } from "./helpers";
+
+test.afterEach(closeExtraContexts);
 
 async function clearBell(page: Page): Promise<void> {
   await page.getByRole("button", { name: /^Notifications, \d+ unread$/ }).click();
@@ -159,11 +162,21 @@ test("the open flags list sorts High → Medium → Low, then oldest", async ({ 
 });
 
 test("a High flag chimes for the office, live (FR-NOT-4)", async ({ browser, page }) => {
-  // Counts the notes the app starts, which is what the manager would hear.
+  // Counts the notes the app starts, which is what the manager would hear, and keeps the
+  // page's audio contexts so the test can see when audio is unlocked.
   await page.addInitScript(() => {
-    const counted = window as unknown as { notes: number };
+    const counted = window as unknown as { notes: number; audioStates: () => string[] };
     counted.notes = 0;
+    counted.audioStates = () => [];
     if (!("AudioContext" in window)) return;
+    const contexts: AudioContext[] = [];
+    counted.audioStates = () => contexts.map((context) => context.state);
+    window.AudioContext = class extends AudioContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        contexts.push(this);
+      }
+    };
     const original = AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator = function (this: AudioContext) {
       const oscillator = original.call(this);
@@ -176,14 +189,25 @@ test("a High flag chimes for the office, live (FR-NOT-4)", async ({ browser, pag
     };
   });
   const notes = () => page.evaluate(() => (window as unknown as { notes: number }).notes);
+  const audioStates = () =>
+    page.evaluate(() => (window as unknown as { audioStates: () => string[] }).audioStates());
   const canListen = await page.evaluate(() => "AudioContext" in window);
   test.skip(!canListen, "Playwright's WebKit build for Windows has no Web Audio (iOS Safari does)");
 
   await demoSignIn(page, "manager Rahman");
-  // Browsers allow sound only after the user has interacted with the page; the app listens
-  // for that first tap once it has hydrated, so tap only then.
-  await page.waitForLoadState("networkidle");
-  await page.getByRole("heading", { level: 1 }).click();
+  // Browsers allow sound only after the user has interacted with the page, and the app can
+  // only catch that tap once it has hydrated (slow on a CI machine). As a user would, tap
+  // until audio is unlocked; the app unlocks it on any tap.
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect
+    .poll(
+      async () => {
+        await heading.click();
+        return audioStates();
+      },
+      { message: "audio unlocked by a tap" },
+    )
+    .toContain("running");
   const before = await notes();
 
   // Paid RM 100 of RM 180: the job comes in with a High "short" flag.
