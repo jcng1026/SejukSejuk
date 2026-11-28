@@ -43,7 +43,8 @@ export function CompleteJobForm({
   const extraSen = extra.trim() === "" ? 0 : parseRinggitToSen(extra);
   const finalSen = quotedSen + (extraSen ?? 0);
   const errors = state && !state.ok ? (state.error.fields ?? {}) : {};
-  const formError = state && !state.ok && !state.error.fields ? state.error.message : "";
+  // Always say something when refused, even for an error on a field this form is not showing.
+  const formError = state && !state.ok ? state.error.message : "";
   // FR-TEC-6: only after every upload has finished (failed files are retried or removed first).
   const blocker =
     uploads.isUploading || isReceiptBusy

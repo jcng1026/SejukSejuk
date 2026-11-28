@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { createOrder as createOrderFor, openStaffMenuOnPhone, projectTechnician } from "./helpers";
+import { createOrder as createOrderFor, openMenuOnPhone, projectTechnician } from "./helpers";
 
 async function demoSignIn(page: Page, who: string): Promise<void> {
   await page.goto("/login");
@@ -49,6 +49,72 @@ test.describe("admin", () => {
     await expect(page.getByText("created the order and assigned it to Yusoff")).toBeVisible();
   });
 
+  test("a second admin's edit from a stale page is refused, not saved over the first (FMEA #8)", async ({
+    browser,
+    page,
+  }) => {
+    const customer = `E2E Conflict ${Date.now()}`;
+    await createOrder(page, customer);
+    const orderUrl = page.url().replace(/\?.*$/, "");
+
+    // A second admin opens the same order…
+    const other = await browser.newPage();
+    try {
+      await demoSignIn(other, "admin Aisyah");
+      await other.goto(orderUrl);
+      await other.getByRole("button", { name: "Edit details" }).click();
+
+      // …meanwhile the first admin saves a change.
+      await page.getByRole("button", { name: "Edit details" }).click();
+      await page.getByRole("dialog").getByLabel("Customer name").fill(`${customer} (first)`);
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(page.getByRole("dialog")).toBeHidden();
+
+      // The second admin's save, from the page as they opened it, is refused with a way out.
+      await other.getByRole("dialog").getByLabel("Customer name").fill(`${customer} (second)`);
+      await other.getByRole("button", { name: "Save changes" }).click();
+      await expect(other.getByRole("dialog").getByRole("alert")).toContainText(
+        "This order changed since you opened it",
+      );
+      await other.goto(orderUrl);
+      await expect(other.getByText(`${customer} (first)`)).toBeVisible();
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("when WhatsApp cannot be used, the same message can be copied (FMEA #11)", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    if (browserName === "chromium") await context.grantPermissions(["clipboard-write"]);
+    // Records what the app writes to the clipboard (reading it back is not allowed in every
+    // engine); the write itself still goes through.
+    await page.addInitScript(() => {
+      const recorded = window as unknown as { copiedText?: string };
+      const write = navigator.clipboard?.writeText.bind(navigator.clipboard);
+      if (!write) return;
+      navigator.clipboard.writeText = async (text: string) => {
+        await write(text);
+        recorded.copiedText = text;
+      };
+    });
+    const customer = `E2E Copy ${Date.now()}`;
+    await createOrder(page, customer);
+    await page.getByRole("button", { name: "Copy message" }).click();
+
+    // Copied, or (where the browser refuses the clipboard) shown to select by hand.
+    const copied = page.getByText("Copied. Paste it into SMS or another app.");
+    const manual = page.getByRole("textbox", { name: /Copying is blocked here/ });
+    await expect(copied.or(manual)).toBeVisible();
+    const text = (await copied.isVisible())
+      ? await page.evaluate(() => (window as unknown as { copiedText?: string }).copiedText ?? "")
+      : await manual.inputValue();
+    expect(text).toContain("Hi Yusoff, new job assigned:");
+    expect(text).toContain(customer);
+  });
+
   test("reassigns with a reason, which appears in the history", async ({ page }) => {
     await createOrder(page, `E2E Reassign ${Date.now()}`);
 
@@ -72,7 +138,7 @@ test.describe("admin", () => {
     await createOrder(page, customer);
 
     // The top-bar search box (in the Menu sheet on phones) submits to the order list.
-    await openStaffMenuOnPhone(page);
+    await openMenuOnPhone(page);
     // By role, so the hidden desktop box does not also match on phones.
     const search = page.getByRole("searchbox", { name: "Search orders" });
     await search.fill(customer);

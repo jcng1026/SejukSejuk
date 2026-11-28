@@ -73,8 +73,17 @@ async function runOrderRpc(
 // The bound orderId comes from the browser, so it is checked like any other input.
 const guard = (orderId: unknown) => guardRecord(orderId, "Order not found.");
 
+/**
+ * The order's updated_at as the editor loaded it, bound by the page. The database refuses the
+ * edit with CONFLICT if the order changed since (FMEA #8); anything malformed skips the check.
+ */
+function expectedVersion(value: unknown): string | null {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
+}
+
 export async function updateOrderAction(
   orderId: string,
+  loadedUpdatedAt: string,
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -95,6 +104,7 @@ export async function updateOrderAction(
       p_quoted_sen: input.quotedSen,
       p_admin_notes: input.adminNotes,
       p_reason: input.reason,
+      p_expected_updated_at: expectedVersion(loadedUpdatedAt),
     },
     "Order updated.",
   );
@@ -102,6 +112,7 @@ export async function updateOrderAction(
 
 export async function assignOrderAction(
   orderId: string,
+  loadedUpdatedAt: string,
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -112,13 +123,18 @@ export async function assignOrderAction(
   return runOrderRpc(
     "assign_order",
     orderId,
-    { p_technician_id: parsed.data.technicianId, p_reason: parsed.data.reason },
+    {
+      p_technician_id: parsed.data.technicianId,
+      p_reason: parsed.data.reason,
+      p_expected_updated_at: expectedVersion(loadedUpdatedAt),
+    },
     "Technician assigned.",
   );
 }
 
 export async function rescheduleOrderAction(
   orderId: string,
+  loadedUpdatedAt: string,
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -129,7 +145,11 @@ export async function rescheduleOrderAction(
   return runOrderRpc(
     "reschedule_order",
     orderId,
-    { p_scheduled_at: parsed.data.scheduledAt, p_reason: parsed.data.reason },
+    {
+      p_scheduled_at: parsed.data.scheduledAt,
+      p_reason: parsed.data.reason,
+      p_expected_updated_at: expectedVersion(loadedUpdatedAt),
+    },
     "Order rescheduled.",
   );
 }

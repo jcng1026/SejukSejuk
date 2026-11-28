@@ -9,6 +9,14 @@ export function whatsappLink(storedPhone: string, message: string): string {
   return `https://wa.me/${storedPhone}?text=${encodeURIComponent(message)}`;
 }
 
+/**
+ * The message a wa.me link carries, for the "Copy message" fallback when WhatsApp cannot be
+ * used (no app, number not on WhatsApp): the same text can then go by SMS or any other app.
+ */
+export function messageFromWhatsappLink(link: string): string {
+  return new URL(link).searchParams.get("text") ?? "";
+}
+
 export interface TechnicianJob {
   technicianName: string;
   orderNo: string;

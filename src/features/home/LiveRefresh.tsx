@@ -24,12 +24,15 @@ export function LiveRefresh() {
         clearTimeout(timer);
         timer = setTimeout(() => router.refresh(), REFRESH_DELAY_MS);
       });
-    void subscribeAsUser(
-      supabase,
-      channel,
-      () => setIsLive(false),
-      () => isActive,
-    );
+    void subscribeAsUser(supabase, channel, {
+      onLost: () => setIsLive(false),
+      // Back after a drop: catch up on changes missed meanwhile.
+      onRestored: () => {
+        setIsLive(true);
+        router.refresh();
+      },
+      isStillWanted: () => isActive,
+    });
     return () => {
       isActive = false;
       clearTimeout(timer);
@@ -39,7 +42,7 @@ export function LiveRefresh() {
 
   return isLive ? null : (
     <p role="status" className="text-sm text-muted-foreground">
-      Live updates are off. Reload to see the latest.
+      Live updates are paused: reconnecting. Reload to see the latest now.
     </p>
   );
 }

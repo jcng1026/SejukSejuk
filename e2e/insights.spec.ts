@@ -115,11 +115,27 @@ test("the calendar's month view shows the month's jobs and opens them (FR-CAL-1)
 test("managers deactivate technicians only once their jobs are reassigned", async ({ page }) => {
   await demoSignIn(page, "manager Rahman");
   await page.goto("/team");
-  await page.getByRole("button", { name: "Deactivate Ali" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Reassign" })).toBeVisible();
+  const deactivate = page.getByRole("button", { name: "Deactivate Ali" });
+  const buttonBefore = await deactivate.boundingBox();
+  await deactivate.click();
+  const refusal = page.getByRole("alert").filter({ hasText: "Reassign" });
+  await expect(refusal).toBeVisible();
+  // The refusal takes its own full-width line; the button and the page keep their shape.
+  const buttonAfter = await deactivate.boundingBox();
+  expect(buttonAfter?.width).toBe(buttonBefore?.width);
+  expect(buttonAfter?.height).toBe(buttonBefore?.height);
+  expect((await refusal.boundingBox())?.y).toBeGreaterThan(
+    (buttonAfter?.y ?? 0) + (buttonAfter?.height ?? 0) - 1,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
   // Read-only beyond this point: other tests (and the mobile project) rely on Hafiz staying
   // deactivated, and reactivation is covered by the database tests.
   await expect(page.getByRole("button", { name: "Reactivate Hafiz" })).toBeVisible();
+  // The refusal leads straight to Ali's jobs to reassign them.
+  await refusal.getByRole("link", { name: "See Ali's jobs" }).click();
+  await expect(page).toHaveURL(/\/orders\?technician=[0-9a-f-]{36}$/);
 });
 
 test("the audit log filters by record and shows who changed what", async ({ page }) => {

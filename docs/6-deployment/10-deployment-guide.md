@@ -7,11 +7,11 @@ Status: final for v1.0. Day-to-day operations: [13 Ops runbook](../7-maintenance
 | Env | App | Database | Notes |
 |---|---|---|---|
 | Local | `npm run dev` → http://127.0.0.1:3000 | Supabase CLI in Docker (`npm run db:start`) | Migrations + `supabase/seed.sql` applied on start/reset |
-| CI | `next build && next start` | Fresh Supabase CLI stack per run | Lint, typecheck, unit, DB tests, e2e (desktop + mobile) |
+| CI | `next build && next start` | Fresh Supabase CLI stack per run | Lint, typecheck, unit, DB tests, e2e (desktop Chrome, Pixel 7, iPhone 15 WebKit) |
 | Preview | Vercel preview per PR | Hosted `sejuk-demo` | Same env vars as production |
 | Production (demo) | https://sejuk-sejuk-roan.vercel.app | Hosted `sejuk-demo` | Assessor-facing |
 
-Hosted Supabase project: `sejuk-demo`, ref `vwkcuzyjrjeszmruyenh`, region `ap-southeast-1` (Singapore), Postgres 17.
+Hosted Supabase project: `sejuk-demo`, ref `vwkcuzyjrjeszmruyenh`, region `ap-southeast-1` (Singapore), Postgres 17. Vercel runs the server functions in Singapore too (`vercel.json`: `"regions": ["sin1"]`), next to the database. The **Keep the demo awake** GitHub Action calls `/api/health` every third day so the free project does not pause.
 
 ## Environment variables
 

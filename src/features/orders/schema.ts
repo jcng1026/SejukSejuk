@@ -39,11 +39,13 @@ const required = (label: string, max: number) =>
     .min(1, { error: `Enter the ${label}.` })
     .max(max, { error: `Keep the ${label} under ${max} characters.` });
 
+// Missing (a field the form only shows in some states, e.g. Reason) counts as empty.
 const optionalText = (max: number) =>
   z
     .string()
     .trim()
     .max(max, { error: `Keep this under ${max} characters.` })
+    .optional()
     .transform((value) => value || null);
 
 const customerFields = {

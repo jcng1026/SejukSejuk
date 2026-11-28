@@ -2,6 +2,8 @@
 
 Scale: Likelihood (L) and Impact (I) 1–3. Score = L × I. Reviewed at each milestone.
 
+Project risks only. How the running app fails, and what happens then, is in the [FMEA](../3-design/fmea.md).
+
 | ID | Risk | L | I | Score | Mitigation | Owner |
 |---|---|---|---|---|---|---|
 | R1 | Scope exceeds 64 hours | 3 | 3 | 9 | Tiered scope; stretch items only after Core + Tier 2 pass; cut list in implementation plan | Dev |

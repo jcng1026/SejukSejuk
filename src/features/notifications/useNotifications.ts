@@ -10,7 +10,7 @@ import { playSound } from "./sound";
 
 const LIST_LIMIT = 20;
 const COLUMNS = "id, order_id, type, severity, payload, created_at, read_at";
-const LIVE_ERROR = "Live updates are unavailable. Reload to try again.";
+const LIVE_ERROR = "Live updates are paused: reconnecting. Reload to see the latest now.";
 
 /** The signed-in user's latest notifications, kept current over Realtime (FR-NOT-3). */
 export function useNotifications(userId: string) {
@@ -53,12 +53,15 @@ export function useNotifications(userId: string) {
     );
 
     void load();
-    void subscribeAsUser(
-      supabase,
-      channel,
-      () => setError(LIVE_ERROR),
-      () => isActive,
-    );
+    void subscribeAsUser(supabase, channel, {
+      onLost: () => setError(LIVE_ERROR),
+      // Back after a drop: clear the warning and catch up on what was missed meanwhile.
+      onRestored: () => {
+        setError("");
+        void load();
+      },
+      isStillWanted: () => isActive,
+    });
 
     return () => {
       isActive = false;

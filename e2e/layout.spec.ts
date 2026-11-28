@@ -38,21 +38,33 @@ function expectTouchSize(name: string, box: { width: number; height: number } | 
   expect(box!.width, `${name} width`).toBeGreaterThanOrEqual(TOUCH_PX);
 }
 
-for (const { who, home } of [
-  { who: "manager Rahman", home: /\/home$/ },
-  { who: "technician Ali", home: /\/tech$/ },
+// Every role gets the same shell: on a phone a top bar with Menu and bottom tabs (and only
+// the content between them scrolls); on desktop the tabs move into the top bar as pills.
+for (const { who, home, nav, tabs } of [
+  { who: "manager Rahman", home: /\/home$/, nav: "Main", tabs: 4 },
+  { who: "technician Ali", home: /\/tech$/, nav: "Jobs", tabs: 3 },
 ]) {
-  test(`${who} gets the phone or desktop layout to match the screen`, async ({ page }) => {
+  test(`${who} gets the shared phone or desktop layout to match the screen`, async ({ page }) => {
     await demoSignIn(page, who);
     await expect(page).toHaveURL(home);
     const topNav = page.getByRole("banner").getByRole("navigation");
     // Hidden elements drop out of getByRole, so these counts check what is on screen.
     await expect(topNav).toHaveCount(isPhone(page) ? 0 : 1);
-    if (who.startsWith("technician")) {
-      // Exactly one "Jobs" nav shows: the bottom tabs on a phone, the header pills on desktop.
-      await expect(page.getByRole("navigation", { name: "Jobs" })).toHaveCount(1);
-    } else {
-      await expect(page.getByRole("button", { name: "Menu" })).toHaveCount(isPhone(page) ? 1 : 0);
+    await expect(page.getByRole("button", { name: "Menu" })).toHaveCount(isPhone(page) ? 1 : 0);
+    // Exactly one main nav shows: the bottom tabs on a phone, the top-bar pills on desktop.
+    await expect(page.getByRole("navigation", { name: nav })).toHaveCount(1);
+    if (isPhone(page)) {
+      const bottomTabs = page.getByRole("navigation", { name: nav }).getByRole("link");
+      await expect(bottomTabs).toHaveCount(tabs);
+      for (const tab of await bottomTabs.all()) {
+        expectTouchSize(await tab.innerText(), await tab.boundingBox());
+      }
+      // The tabs sit below the content, never over it: the page itself does not scroll.
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+        ),
+      ).toBeLessThanOrEqual(1);
     }
   });
 }
@@ -94,16 +106,6 @@ test("the order page and the technician's job page do not scroll sideways", asyn
   await page.goto(`/tech/jobs/${orderId}`);
   await waitForContent(page);
   expect(await sidewaysOverflow(page), "job page").toBeLessThanOrEqual(1);
-});
-
-test("on a phone the technician's job tabs are easy to tap", async ({ page }) => {
-  test.skip(!isPhone(page), "Phone layout only: desktop uses header pills");
-  await demoSignIn(page, "technician Ali");
-  const tabs = page.getByRole("navigation", { name: "Jobs" }).getByRole("link");
-  await expect(tabs).toHaveCount(3);
-  for (const tab of await tabs.all()) {
-    expectTouchSize(await tab.innerText(), await tab.boundingBox());
-  }
 });
 
 test("on a phone the job's main action is pinned at the bottom, with large Navigate and Call buttons", async ({

@@ -5,7 +5,7 @@ import { withMytTimes } from "./date-range";
 import type { Deadline } from "./deadline";
 import type { Llm, LlmMessage } from "./llm";
 import { mainSystemPrompt } from "./prompt";
-import type { SeenInTools } from "./screens";
+import { collectNumbers, type SeenInTools } from "./screens";
 import {
   authorizeToolCall,
   toolDeclarations,
@@ -47,7 +47,12 @@ function asUntrustedData(data: unknown): string {
   return `<untrusted_data>${JSON.stringify(data).replace(/</g, "\\u003c")}</untrusted_data>`;
 }
 
-type SeenSets = { orderNos: Set<string>; phones: Set<string>; addresses: Set<string> };
+type SeenSets = {
+  orderNos: Set<string>;
+  phones: Set<string>;
+  addresses: Set<string>;
+  numbers: Set<number>;
+};
 
 /** Remembers what the tools returned, so stage 5 can tell repeated data from invented data. */
 function collectSeen(data: unknown, seen: SeenSets): void {
@@ -70,7 +75,14 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
   ];
   const tools = toolDeclarations(role);
   const sources: Source[] = [];
-  const seen: SeenSets = { orderNos: new Set(), phones: new Set(), addresses: new Set() };
+  const seen: SeenSets = {
+    orderNos: new Set(),
+    phones: new Set(),
+    addresses: new Set(),
+    numbers: new Set(),
+  };
+  // Numbers the user asked about ("top 3", "last 7 days") are theirs to hear back.
+  collectNumbers(input.question, seen.numbers);
   let callsUsed = 0;
 
   for (;;) {
@@ -107,6 +119,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
         const output = await allowed.run(input.context);
         sources.push(output.source);
         collectSeen(output.data, seen);
+        collectNumbers(output.data, seen.numbers);
         messages.push({
           role: "tool",
           tool_call_id: call.id,

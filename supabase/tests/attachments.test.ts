@@ -114,3 +114,42 @@ describe("register_attachment", () => {
     expectErrorCode((await register(ali, id, path)).error, "INVALID_TRANSITION");
   });
 });
+
+describe("removing unused uploads (FMEA #13: orphaned files)", () => {
+  // Storage answers a refused delete with an empty list, not an error.
+  const remove = async (client: SupabaseClient, path: string) =>
+    ((await client.storage.from("job-files").remove([path])).data ?? []).length;
+  const exists = async (path: string) => {
+    const [folder, name] = [path.slice(0, path.lastIndexOf("/")), path.slice(path.lastIndexOf("/") + 1)];
+    const { data } = await admin.storage.from("job-files").list(folder, { search: name });
+    return (data ?? []).some((file) => file.name === name);
+  };
+
+  it("lets the uploader delete a file that was never registered, on an open job", async () => {
+    const { id } = await createOrder(admin, { p_technician_id: userId("ali") });
+    const path = await upload(ali, id);
+    expect(await remove(ali, path)).toBe(1);
+    expect(await exists(path)).toBe(false);
+  });
+
+  it("keeps registered files and receipts, and other people's uploads", async () => {
+    const { id } = await createOrder(admin, { p_technician_id: userId("ali") });
+    const registered = await upload(ali, id);
+    expect((await register(ali, id, registered)).error).toBeNull();
+    expect(await remove(ali, registered)).toBe(0);
+    expect(await exists(registered)).toBe(true);
+
+    const adminUpload = await upload(admin, id);
+    expect(await remove(ali, adminUpload)).toBe(0);
+    expect(await remove(john, adminUpload)).toBe(0);
+    expect(await exists(adminUpload)).toBe(true);
+  });
+
+  it("frees a slot under the folder cap, so a job full of failed uploads can take files again", async () => {
+    const { id } = await createOrder(admin, { p_technician_id: userId("ali") });
+    const paths = [];
+    for (let i = 0; i < 12; i += 1) paths.push(await upload(ali, id, `x${i}.png`));
+    expect(await remove(ali, paths[0])).toBe(1);
+    expect(await upload(ali, id, "after-cleanup.png")).toMatch(/after-cleanup\.png$/);
+  });
+});

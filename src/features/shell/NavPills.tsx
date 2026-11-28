@@ -24,7 +24,7 @@ export function isLinkActive(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** Desktop navigation; phones get the same links in StaffMenu. */
+/** Desktop navigation; phones get the same links in the Menu (PhoneMenu) and the main ones as bottom tabs. */
 export function NavPills({ isManager = false }: { isManager?: boolean }) {
   const pathname = usePathname();
   return (

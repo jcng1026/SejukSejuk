@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { anonClient, createOrder, expectErrorCode, signInAs } from "./helpers";
+import { anonClient, createOrder, expectErrorCode, signInAs, userId } from "./helpers";
 
 let admin: SupabaseClient;
 let manager: SupabaseClient;
@@ -103,5 +103,54 @@ describe("update_order", () => {
     const { id } = await createOrder(admin);
     expectErrorCode((await manager.rpc("update_order", edits(id))).error, "FORBIDDEN");
     expectErrorCode((await ali.rpc("update_order", edits(id))).error, "FORBIDDEN");
+  });
+});
+
+describe("concurrent admin edits (FMEA #8)", () => {
+  const updatedAt = async (id: string) =>
+    (await admin.from("orders").select("updated_at").eq("id", id).single()).data?.updated_at as string;
+
+  it("refuses an edit made from a stale copy, instead of overwriting the other admin's change", async () => {
+    const { id } = await createOrder(admin);
+    const opened = await updatedAt(id);
+
+    // Another admin saves first…
+    expect((await admin.rpc("update_order", edits(id, { p_expected_updated_at: opened }))).error).toBeNull();
+    // …so the first admin's save, from the page as they opened it, is refused.
+    const stale = await admin.rpc(
+      "update_order",
+      edits(id, { p_customer_name: "Overwritten", p_expected_updated_at: opened }),
+    );
+    expectErrorCode(stale.error, "CONFLICT");
+    const { data } = await admin.from("orders").select("customer_name").eq("id", id).single();
+    expect(data?.customer_name).toBe("Ahmad bin Ali");
+  });
+
+  it("checks reassigning and rescheduling the same way", async () => {
+    const { id } = await createOrder(admin);
+    const opened = await updatedAt(id);
+    expect((await admin.rpc("update_order", edits(id))).error).toBeNull();
+
+    const reassign = await admin.rpc("assign_order", {
+      p_order_id: id,
+      p_technician_id: userId("john"),
+      p_reason: "Ali is off",
+      p_expected_updated_at: opened,
+    });
+    expectErrorCode(reassign.error, "CONFLICT");
+    const reschedule = await admin.rpc("reschedule_order", {
+      p_order_id: id,
+      p_scheduled_at: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+      p_reason: "Customer away",
+      p_expected_updated_at: opened,
+    });
+    expectErrorCode(reschedule.error, "CONFLICT");
+  });
+
+  it("accepts an edit from an up-to-date copy, and callers that send no copy", async () => {
+    const { id } = await createOrder(admin);
+    const current = await admin.rpc("update_order", edits(id, { p_expected_updated_at: await updatedAt(id) }));
+    expect(current.error).toBeNull();
+    expect((await admin.rpc("update_order", edits(id, { p_admin_notes: "No copy sent" }))).error).toBeNull();
   });
 });

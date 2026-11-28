@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   assignSchema,
+  editOrderSchema,
   fieldErrors,
   newOrderSchema,
   reasonSchema,
@@ -95,5 +96,32 @@ describe("reasonSchema", () => {
   it("requires a non-blank reason", () => {
     expect(reasonSchema.safeParse("  ").success).toBe(false);
     expect(reasonSchema.safeParse(" Customer asked ").data).toBe("Customer asked");
+  });
+});
+
+describe("editOrderSchema", () => {
+  const { customerName, customerPhone, customerAddress, problemDescription } = VALID;
+  const fields = {
+    customerName,
+    customerPhone,
+    customerAddress,
+    problemDescription,
+    serviceTypeId: VALID.serviceTypeId,
+    quoted: VALID.quoted,
+    adminNotes: VALID.adminNotes,
+  };
+
+  // The edit form only shows a Reason field when the job is in progress (an override), so on
+  // New and Assigned orders there is no reason field at all; that must not block the save.
+  it("accepts an edit with no reason field, as the form sends for New and Assigned orders", () => {
+    const parsed = editOrderSchema.safeParse(fields);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toMatchObject({ reason: null, adminNotes: null, quotedSen: 25000 });
+  });
+
+  it("keeps a reason when one is given", () => {
+    expect(editOrderSchema.parse({ ...fields, reason: " Customer moved " }).reason).toBe(
+      "Customer moved",
+    );
   });
 });

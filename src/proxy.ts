@@ -13,8 +13,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (pathname === "/") {
     return redirectKeepingSession(request, session, session.userId ? STAFF_HOME : LOGIN_PATH);
   }
-  // API callers get the api-spec's 401 envelope, not a login page.
-  if (!session.userId && pathname.startsWith("/api/")) {
+  // API callers get the api-spec's 401 envelope, not a login page. The health check is the
+  // one public endpoint (PUBLIC_PATHS): a scheduled job calls it signed out (FMEA #1).
+  if (!session.userId && pathname.startsWith("/api/") && isProtectedPath(pathname)) {
     return NextResponse.json(
       { ok: false, error: { code: "UNAUTHENTICATED", message: "Sign in first." } },
       { status: 401 },

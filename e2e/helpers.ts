@@ -8,12 +8,18 @@ export async function demoSignIn(page: Page, who: string): Promise<void> {
   await page.waitForURL(/\/(home|tech)$/);
 }
 
-/** Below 1024px the staff top bar folds into a Menu sheet; open it so its controls are reachable. */
-export async function openStaffMenuOnPhone(page: Page): Promise<void> {
+/**
+ * Below 1024px every role's top bar folds its account controls (and, for staff, every page
+ * and search) into a Menu sheet; open it so they are reachable. Safe to call when open.
+ */
+export async function openMenuOnPhone(page: Page): Promise<void> {
   // Decide from the viewport, not from the button: the top bar streams in, so the
   // button may not be there yet. click() then waits for it.
   if ((page.viewportSize()?.width ?? 0) >= 1024) return;
+  const sheet = page.getByRole("dialog", { name: "Menu" });
+  if (await sheet.isVisible()) return;
   await page.getByRole("button", { name: "Menu" }).click();
+  await expect(sheet).toBeVisible();
 }
 
 /**

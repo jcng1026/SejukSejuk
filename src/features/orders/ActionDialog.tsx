@@ -82,7 +82,9 @@ function DialogForm({ submitLabel, action, children, onDone }: DialogFormProps) 
   );
 
   const errors = state && !state.ok ? (state.error.fields ?? {}) : {};
-  const formError = state && !state.ok && !state.error.fields ? state.error.message : "";
+  // Always say something when the save is refused: a field error for a field this form does
+  // not show would otherwise leave the dialog open with no message at all.
+  const formError = state && !state.ok ? state.error.message : "";
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -36,6 +36,14 @@ export async function uploadToJobFolder(
   return path;
 }
 
+/**
+ * Deletes an upload nothing will reference (FMEA #13): a removed failed file, a replaced or
+ * dropped receipt. Best effort: anything left behind is caught by the runbook's cleanup.
+ */
+export function discardUpload(path: string): void {
+  void createClient().storage.from("job-files").remove([path]);
+}
+
 /** Uploads each file straight to Storage, then registers it; failed files can be retried or removed. */
 export function useJobUploads(orderId: string, alreadyAttached: number) {
   const [items, setItems] = useState<UploadItem[]>([]);
@@ -96,6 +104,8 @@ export function useJobUploads(orderId: string, alreadyAttached: number) {
   }
 
   function remove(item: UploadItem): void {
+    // Uploaded but never registered: delete it, or it would sit in the job's folder for good.
+    if (item.uploadedPath && item.status !== "done") discardUpload(item.uploadedPath);
     if (item.previewUrl) {
       URL.revokeObjectURL(item.previewUrl);
       previews.current.delete(item.previewUrl);

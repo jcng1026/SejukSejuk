@@ -7,7 +7,7 @@ import { SoundToggle } from "@/features/notifications/SoundToggle";
 import { requireUser } from "@/lib/auth";
 
 import { NavPills } from "./NavPills";
-import { StaffMenu } from "./StaffMenu";
+import { PhoneMenu } from "./PhoneMenu";
 
 const STAFF = ["admin", "manager"] as const;
 
@@ -80,12 +80,12 @@ export async function StaffTopBar() {
           <SignOutButton />
         </div>
         <NotificationBell userId={user.id} />
-        <StaffMenu isManager={isManager}>
+        <PhoneMenu staffRole={user.role === "manager" ? "manager" : "admin"}>
           {newOrder}
           <SoundToggle initialEnabled={user.soundEnabled} className="h-11 px-4" />
           <SignOutButton />
           <span className="basis-full">{who}</span>
-        </StaffMenu>
+        </PhoneMenu>
       </div>
     </header>
   );

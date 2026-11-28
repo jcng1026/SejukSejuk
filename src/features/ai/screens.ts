@@ -46,7 +46,54 @@ export interface SeenInTools {
   phones: ReadonlySet<string>;
   /** Customer addresses the tools returned, as stored. */
   addresses: ReadonlySet<string>;
+  /** Every figure the tools returned (FMEA #24), gathered by collectNumbers. */
+  numbers: ReadonlySet<number>;
 }
+
+const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
+const toNumber = (raw: string) => Number(raw.replace(/,/g, ""));
+
+/**
+ * Gathers every figure in a tool result: numeric values (amounts in sen also as RM), numbers
+ * inside text (e.g. "Payment RM 80.00 short"), and the size of every list, so an answer that
+ * counts the rows it was given ("4 jobs tomorrow") passes.
+ */
+export function collectNumbers(data: unknown, into: Set<number>, key = ""): void {
+  const isSen = key.endsWith("_sen");
+  if (typeof data === "number") {
+    into.add(data);
+    if (isSen) into.add(data / 100);
+  } else if (typeof data === "string") {
+    for (const raw of data.match(NUMBER) ?? []) {
+      into.add(toNumber(raw));
+      if (isSen) into.add(toNumber(raw) / 100);
+    }
+  } else if (Array.isArray(data)) {
+    into.add(data.length);
+    for (const item of data) collectNumbers(item, into);
+  } else if (data && typeof data === "object") {
+    for (const [field, value] of Object.entries(data)) collectNumbers(value, into, field);
+  }
+}
+
+/** A month name or its short form as a whole word, so "decreased" or "summary" is not one. */
+const MONTH = String.raw`\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?`;
+/** "1." or "2)" opening a line numbers the list; it states no figure. */
+const LIST_MARKER = /^\s*\d+[.)](?=\s)/gm;
+/** Dates and times: their numbers come from the calendar, not from the tools. */
+const DATE_OR_TIME = new RegExp(
+  [
+    String.raw`\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?`,
+    String.raw`\d{1,2}\/\d{1,2}\/\d{2,4}`,
+    String.raw`\d{1,2}:\d{2}(?:\s?[ap]\.?m\.?)?`,
+    String.raw`${MONTH}\s+\d{1,2}\s*[–-]\s*\d{1,2}(?:,?\s+\d{4})?`,
+    String.raw`\d{1,2}\s*[–-]\s*\d{1,2}\s+${MONTH}(?:\s+\d{4})?`,
+    String.raw`\d{1,2}(?:st|nd|rd|th)?\s+${MONTH}(?:\s+\d{4})?`,
+    String.raw`${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?`,
+    String.raw`${MONTH}\s+\d{4}`,
+  ].join("|"),
+  "gi",
+);
 
 const ORDER_NO = /ORD-\d{6}-\d{4}/gi;
 /** Digit runs a phone could hide in: 012-333 4455, (03) 5544 3322, +60.12.333.4455 … */
@@ -63,8 +110,8 @@ function asStoredPhone(raw: string): string | null {
 }
 
 /**
- * Stage 5: the answer may only repeat order numbers, phone numbers and street
- * addresses that this request's tools returned, and never the system prompt.
+ * Stage 5: the answer may only repeat order numbers, phone numbers, street addresses and
+ * figures that this request's tools returned, and never the system prompt.
  */
 export function screenOutput(answer: string, seen: SeenInTools): ScreenResult {
   if (answer.trim().length === 0) return { ok: false, reason: "empty" };
@@ -86,6 +133,18 @@ export function screenOutput(answer: string, seen: SeenInTools): ScreenResult {
     if (!addresses.some((address) => address.includes(needle))) {
       return { ok: false, reason: "unseen_address" };
     }
+  }
+  // Every other amount or count must be one the tools returned (SQL computes, the model
+  // explains). Phones, addresses (with their house numbers) and dates and times were checked
+  // above or are not figures, so they are set aside first.
+  let figures = rest.replace(LIST_MARKER, " ").toLowerCase().replace(/\s+/g, " ");
+  for (const address of addresses) figures = figures.split(address).join(" ");
+  figures = figures
+    .replace(STREET, " ")
+    .replace(DIGIT_RUN, (run) => (asStoredPhone(run) ? " " : run))
+    .replace(DATE_OR_TIME, " ");
+  for (const raw of figures.match(NUMBER) ?? []) {
+    if (!seen.numbers.has(toNumber(raw))) return { ok: false, reason: "unseen_figure" };
   }
   return { ok: true };
 }

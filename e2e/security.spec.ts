@@ -42,3 +42,17 @@ test("the technician screens load without CSP violations", async ({ page }) => {
   }
   expect(violations).toEqual([]);
 });
+
+test("the health check answers signed-out callers (FMEA #1) while other API routes still refuse them", async ({
+  request,
+}) => {
+  const health = await request.get("/api/health");
+  expect(health.status()).toBe(200);
+  expect(health.headers()["cache-control"]).toContain("no-store");
+  expect(await health.json()).toEqual({ ok: true, data: { database: "up" } });
+
+  const other = await request.get(
+    "/api/calendar?start=2026-11-23T00:00:00Z&end=2026-11-30T00:00:00Z&technician=",
+  );
+  expect(other.status()).toBe(401);
+});

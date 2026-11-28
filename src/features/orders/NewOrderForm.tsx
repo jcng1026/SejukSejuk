@@ -40,7 +40,8 @@ export function NewOrderForm({
   const latestDate = useRef(initialDate);
 
   const errors = state && !state.ok ? (state.error.fields ?? {}) : {};
-  const formError = state && !state.ok && !state.error.fields ? state.error.message : undefined;
+  // Always say something when refused, even for an error on a field this form is not showing.
+  const formError = state && !state.ok ? state.error.message : undefined;
 
   function handleDateChange(next: string) {
     setDate(next);
