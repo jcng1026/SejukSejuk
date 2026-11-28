@@ -1,6 +1,6 @@
 # 10 · Deployment Guide
 
-Status: final for v1.0. Day-to-day operations: [13 Ops runbook](../7-maintenance/13-ops-runbook.md).
+Status: final for v1.1. Day-to-day operations: [13 Ops runbook](../7-maintenance/13-ops-runbook.md).
 
 ## Environments
 
@@ -47,4 +47,19 @@ Never run `supabase config push`: it would copy the local `site_url` (`127.0.0.1
 
 - Hosted Supabase auto-exposes new tables to the Data API; local config does not. The first migration revokes all default privileges and grants SELECT explicitly, so both behave the same.
 - Sign-up is disabled in both (local `config.jsonc`, hosted dashboard → Authentication).
-- Free-tier projects pause after a week of inactivity; resume from the dashboard before a demo.
+- Free-tier projects pause after a week of inactivity. The keep-awake Action prevents that; if it has stopped, resume from the dashboard before a demo.
+
+## Release checklist
+
+Vercel deploys `main` to production on every merge; preview deployments come from PRs. A release is therefore a merge plus the database step:
+
+1. On the PR: CI green (lint, typecheck, unit, database tests, e2e on desktop, Pixel 7 and iPhone 15 WebKit) and `/code-review` findings fixed.
+2. Squash-merge. Vercel builds `main`; wait for the production deployment to show *Ready*.
+3. Straight after, from an up-to-date `main`, apply new migrations: `npx supabase db push --remote`. Until then the new app can call database functions the old schema does not have yet (in v1.1, admin edits sent a parameter the old functions lacked), so keep the gap short.
+4. Smoke test production:
+   - `curl https://sejuk-sejuk-roan.vercel.app/api/health` answers 200 `{"ok":true,"data":{"database":"up"}}` (header `x-vercel-id` starts `sin1`).
+   - Sign in as each role on a phone and on desktop; open an order, the review queue and the technician's Today tab.
+   - Ask the AI one question from the suggestions.
+5. Update [release notes](11-release-notes.md) and the [test report](../5-testing/09-test-report.md).
+
+Rollback: in Vercel, *Promote* the previous production deployment. Migrations are forward-only; to undo one, write a new migration that reverses it.
