@@ -40,11 +40,13 @@ function TechHeader() {
 
 export default function TechLayout({ children }: LayoutProps<"/">) {
   return (
-    // Phone layout below 1024px (one column, bottom tabs); desktop layout above it (top nav, wide page).
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background lg:max-w-none">
+    // Phone layout below 1024px: an app shell, where the header and tabs stay put and only the
+    // content between them scrolls, so the tabs never sit over a job. Desktop (from 1024px):
+    // top nav and a wide page that scrolls as a whole.
+    <div className="mx-auto flex h-dvh w-full max-w-md flex-col bg-background lg:h-auto lg:min-h-dvh lg:max-w-none">
       <TechHeader />
-      {/* On desktop the right gutter and bottom padding keep content clear of the AI button. */}
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 py-4 lg:pt-6 lg:pr-24 lg:pb-24 lg:pl-6">
+      {/* On desktop the right gutter and bottom padding keep content clear of the AI button; on phones the job lists leave room to scroll clear of it. */}
+      <main className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 lg:overflow-visible lg:pt-6 lg:pr-24 lg:pb-24 lg:pl-6">
         <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>{children}</Suspense>
       </main>
       {/* usePathname reads the URL, which Cache Components requires inside Suspense. */}

@@ -23,7 +23,7 @@ export function TechTabs() {
   return (
     <nav
       aria-label="Jobs"
-      className="sticky bottom-0 grid grid-cols-3 border-t bg-card pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)] lg:hidden"
+      className="grid grid-cols-3 border-t bg-card pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)] lg:hidden"
     >
       {TABS.map((tab) => {
         const isActive = isTabActive(tab.href, pathname);

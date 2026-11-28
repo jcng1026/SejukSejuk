@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { closeExtraContexts, createOrder, demoSignIn } from "./helpers";
+import { closeExtraContexts, createOrder, demoSignIn, mytToday, waitForContent } from "./helpers";
 
 test.afterEach(closeExtraContexts);
 
@@ -62,7 +62,7 @@ for (const path of STAFF_PAGES) {
   test(`the staff page ${path} does not scroll sideways`, async ({ page }) => {
     await demoSignIn(page, "manager Rahman");
     await page.goto(path);
-    await page.waitForLoadState("networkidle");
+    await waitForContent(page);
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(1);
   });
 }
@@ -71,7 +71,7 @@ for (const path of TECH_PAGES) {
   test(`the technician page ${path} does not scroll sideways`, async ({ page }) => {
     await demoSignIn(page, "technician Ali");
     await page.goto(path);
-    await page.waitForLoadState("networkidle");
+    await waitForContent(page);
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(1);
   });
 }
@@ -87,12 +87,12 @@ test("the order page and the technician's job page do not scroll sideways", asyn
 
   await demoSignIn(page, "manager Rahman");
   await page.goto(`/orders/${orderId}`);
-  await page.waitForLoadState("networkidle");
+  await waitForContent(page);
   expect(await sidewaysOverflow(page), "order page").toBeLessThanOrEqual(1);
 
   await demoSignIn(page, "technician Ali");
   await page.goto(`/tech/jobs/${orderId}`);
-  await page.waitForLoadState("networkidle");
+  await waitForContent(page);
   expect(await sidewaysOverflow(page), "job page").toBeLessThanOrEqual(1);
 });
 
@@ -125,11 +125,12 @@ test("on a phone the job's main action is pinned at the bottom, with large Navig
     expectTouchSize(String(name), await page.getByRole("link", { name }).boundingBox());
   }
 
-  // In the bottom quarter of the screen, at the top of the page and after scrolling to its end.
+  // In the bottom quarter of the screen, at the top of the page and after scrolling to its end
+  // (on phones the content area between header and tabs is what scrolls).
   const viewportHeight = page.viewportSize()!.height;
   for (const scrollTo of ["top", "end"]) {
     if (scrollTo === "end") {
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.getByRole("main").evaluate((main) => main.scrollTo(0, main.scrollHeight));
     }
     await expect(startJob).toBeInViewport();
     const box = await startJob.boundingBox();
@@ -169,7 +170,7 @@ for (const { who, path } of [
     test.skip(isPhone(page), "Desktop layout only");
     await demoSignIn(page, who);
     await page.goto(path);
-    await page.waitForLoadState("networkidle");
+    await waitForContent(page);
     const ai = await page.getByRole("button", { name: "Ask AI" }).boundingBox();
     expect(ai).not.toBeNull();
     const covered = await page.getByRole("main").evaluate((main, button) => {
@@ -185,3 +186,40 @@ for (const { who, path } of [
     expect(covered).toEqual([]);
   });
 }
+
+test("on desktop the technician's main action follows the content instead of floating over it", async ({
+  browser,
+  page,
+}) => {
+  test.skip(isPhone(page), "Desktop layout only: phones pin the main action above the tabs");
+  const office = await browser.newPage();
+  await demoSignIn(office, "admin Aisyah");
+  const orderId = await createOrder(office, `E2E Desktop action ${Date.now()}`, {
+    technician: "Ali",
+    date: mytToday(),
+  });
+
+  await demoSignIn(page, "technician Ali");
+  await waitForContent(page);
+  // A pinned button would sit over the job list once the day is busy (CI's axe run caught it).
+  const openJob = page.getByRole("link", { name: /^(Open|Continue) job$/ });
+  const pinned = await openJob.evaluate((link) => {
+    for (let element: Element | null = link; element; element = element.parentElement) {
+      if (["sticky", "fixed"].includes(getComputedStyle(element).position)) return true;
+    }
+    return false;
+  });
+  expect(pinned).toBe(false);
+
+  await page.goto(`/tech/jobs/${orderId}`);
+  await waitForContent(page);
+  const startJob = page.getByRole("button", { name: "Start job" });
+  expect(
+    await startJob.evaluate((button) => {
+      for (let element: Element | null = button; element; element = element.parentElement) {
+        if (["sticky", "fixed"].includes(getComputedStyle(element).position)) return true;
+      }
+      return false;
+    }),
+  ).toBe(false);
+});

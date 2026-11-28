@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { demoSignIn } from "./helpers";
+import { demoSignIn, waitForContent } from "./helpers";
 
 const WCAG_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -37,7 +37,7 @@ for (const path of [
   test(`the staff page ${path} meets WCAG 2.2 AA`, async ({ page }) => {
     await demoSignIn(page, "manager Rahman");
     await page.goto(path);
-    await page.waitForLoadState("networkidle");
+    await waitForContent(page);
     expect(await violations(page)).toEqual([]);
   });
 }
@@ -49,15 +49,15 @@ test("the calendar, the order page and the AI panel meet WCAG 2.2 AA", async ({ 
   // WCAG 2.5.8 "equivalent control" for the dense week grid, which is checked for
   // everything except target size.
   await page.goto("/calendar");
-  await page.waitForLoadState("networkidle");
+  await waitForContent(page);
   found.push(...(await violations(page, ["target-size"])).map((line) => `/calendar grid ${line}`));
   await page.getByLabel("List view", { exact: true }).click();
-  await page.waitForLoadState("networkidle");
+  await waitForContent(page);
   found.push(...(await violations(page)).map((line) => `/calendar list ${line}`));
 
   await page.goto("/orders");
   await page.getByRole("main").getByRole("link", { name: /^ORD-/ }).first().click();
-  await page.waitForLoadState("networkidle");
+  await waitForContent(page);
   found.push(...(await violations(page)).map((line) => `order page ${line}`));
   await page.getByRole("button", { name: "Ask AI" }).click();
   found.push(...(await violations(page)).map((line) => `AI panel ${line}`));
@@ -69,14 +69,14 @@ test("the technician screens meet WCAG 2.2 AA", async ({ page }) => {
   const found: string[] = [];
   for (const path of ["/tech", "/tech/upcoming", "/tech/history"]) {
     await page.goto(path);
-    await page.waitForLoadState("networkidle");
+    await waitForContent(page);
     found.push(...(await violations(page)).map((line) => `${path} ${line}`));
   }
   await page.goto("/tech/upcoming");
   const job = page.getByRole("main").getByRole("link").first();
   if ((await job.count()) > 0) {
     await job.click();
-    await page.waitForLoadState("networkidle");
+    await waitForContent(page);
     found.push(...(await violations(page)).map((line) => `job page ${line}`));
   }
   expect(found).toEqual([]);
@@ -125,7 +125,7 @@ test("on a phone, the staff Menu opens, keeps focus and closes by keyboard (NFR-
 }) => {
   test.skip(!isPhone(page), "Phone layout only");
   await demoSignIn(page, "manager Rahman");
-  await page.waitForLoadState("networkidle");
+  await waitForContent(page);
   const menu = page.getByRole("button", { name: "Menu" });
   await tabToWithVisibleFocus(page, menu);
   await page.keyboard.press("Enter");
@@ -141,7 +141,7 @@ test("on a phone, the staff Menu opens, keeps focus and closes by keyboard (NFR-
 test("staff can open a page by keyboard alone (NFR-6)", async ({ page, browserName }) => {
   test.skip(browserName === "webkit", LINKS_NOT_TABBABLE);
   await demoSignIn(page, "manager Rahman");
-  await page.waitForLoadState("networkidle");
+  await waitForContent(page);
   if (isPhone(page)) {
     const menu = page.getByRole("button", { name: "Menu" });
     await tabTo(page, menu);
@@ -166,7 +166,7 @@ test("technicians can switch between their job tabs by keyboard alone (NFR-6)", 
 }) => {
   test.skip(browserName === "webkit", LINKS_NOT_TABBABLE);
   await demoSignIn(page, "technician Ali");
-  await page.waitForLoadState("networkidle");
+  await waitForContent(page);
   await tabToWithVisibleFocus(
     page,
     page.getByRole("navigation", { name: "Jobs" }).getByRole("link", { name: "Upcoming" }),

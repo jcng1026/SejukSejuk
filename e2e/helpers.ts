@@ -62,9 +62,14 @@ export async function createOrder(
   await technician.selectOption(value ?? "");
   await page.getByRole("button", { name: "Create order" }).click();
   // A database write and a redirect: allow for a busy machine running three browsers at once.
-  await expect(page.getByText(/^Order ORD-\d{6}-\d{4} created\.$/)).toBeVisible({
-    timeout: 15_000,
-  });
+  // If the form refuses instead, fail with what it said rather than a bare timeout.
+  const created = page.getByText(/^Order ORD-\d{6}-\d{4} created\.$/);
+  const fieldErrors = page.locator('[aria-invalid="true"]');
+  await expect(created.or(fieldErrors).first()).toBeVisible({ timeout: 15_000 });
+  if (!(await created.isVisible())) {
+    const problems = await page.getByRole("alert").allInnerTexts();
+    throw new Error(`The order form refused the order: ${problems.filter(Boolean).join(" | ")}`);
+  }
   return new URL(page.url()).pathname.split("/").at(-1) as string;
 }
 
@@ -152,4 +157,13 @@ export async function closeExtraContexts({
       .filter((context) => context !== own)
       .map((context) => context.close()),
   );
+}
+
+/**
+ * Waits until the page has finished streaming in: no "Loading…" placeholder is left. Use
+ * before scanning or measuring a page; "networkidle" alone can fire while it still loads.
+ */
+export async function waitForContent(page: Page): Promise<void> {
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(/^Loading\b.*…$/)).toHaveCount(0, { timeout: 15_000 });
 }

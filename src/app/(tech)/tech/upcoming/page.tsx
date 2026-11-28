@@ -11,7 +11,7 @@ export default async function TechnicianUpcomingPage() {
       {jobs.length === 0 ? (
         <p className="text-muted-foreground">No jobs scheduled after today.</p>
       ) : (
-        <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2 xl:grid-cols-3">
+        <ul className="flex flex-col gap-2 pb-20 lg:grid lg:grid-cols-2 lg:pb-0 xl:grid-cols-3">
           {jobs.map((job) => (
             <JobRow key={job.id} job={job} showDate />
           ))}
