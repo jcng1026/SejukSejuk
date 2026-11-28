@@ -66,3 +66,18 @@ test("technician phone screens", async ({ browser }) => {
   await shoot(page, "08-technician-job");
   await context.close();
 });
+
+test("staff phone screen", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  // The same phone shell as the technician's: top bar with Menu, bottom tabs.
+  await demoSignIn(page, "manager Rahman");
+  await expect(page.getByRole("heading", { name: "Today's schedule" })).toBeVisible();
+  await shoot(page, "09-manager-phone");
+  await context.close();
+});

@@ -1,6 +1,6 @@
 # 06 · Implementation Plan
 
-Status: Draft for approval. One branch + PR per phase; each PR passes CI (lint, typecheck, unit, RLS, e2e) and `/code-review` before merge. TDD on logic marked 🧪.
+Status: complete. Phases 0–6 merged (PRs #1–#8); feedback and fallbacks followed in #9–#11 (v1.1); the stretch items were not built. One branch + PR per phase; each PR passes CI (lint, typecheck, unit, RLS, e2e) and `/code-review` before merge. TDD on logic marked 🧪.
 
 Estimates are focused working hours (≈ 40 h of the 64 h window; the rest is buffer, review and sleep).
 

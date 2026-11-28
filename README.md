@@ -12,9 +12,9 @@ Internal operations system for an air-conditioner service company: **Order → A
 | **Dashboard**                                         | **Calendar**                                                                    |
 | ![Dashboard](docs/screenshots/04-dashboard.png)       | ![Calendar](docs/screenshots/05-calendar.png)                                   |
 
-| Sign-in                                   | Review queue                                          | Technician jobs (phone)                                     | Technician job (phone)                                    |
-| ----------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
-| ![Sign-in](docs/screenshots/01-login.jpg) | ![Review queue](docs/screenshots/03-review-queue.png) | ![Technician jobs](docs/screenshots/07-technician-jobs.png) | ![Technician job](docs/screenshots/08-technician-job.png) |
+| Sign-in                                   | Review queue                                          | Manager home (phone)                                              | Technician jobs (phone)                                     | Technician job (phone)                                    |
+| ----------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
+| ![Sign-in](docs/screenshots/01-login.jpg) | ![Review queue](docs/screenshots/03-review-queue.png) | ![Manager home on a phone](docs/screenshots/09-manager-phone.png) | ![Technician jobs](docs/screenshots/07-technician-jobs.png) | ![Technician job](docs/screenshots/08-technician-job.png) |
 
 Regenerate with `SCREENSHOTS=1 CI=1 npx playwright test e2e/screenshots.spec.ts --project=desktop`.
 
@@ -56,6 +56,7 @@ flowchart LR
 - **The database enforces the workflow**: a trigger rejects any status change not in the state machine, audit triggers record who changed what and why, and the Job Done trigger raises flags, writes the WhatsApp message and notifies staff — even if the change comes from outside the app.
 - **Money is integer sen; dates are Malaysia time** (`Asia/Kuala_Lumpur`) end to end, with property tests on the date maths.
 - Next.js 16 App Router with Cache Components (partial prerendering); session-dependent parts stream inside Suspense.
+- **Fallbacks for the riskiest failures** ([FMEA](docs/3-design/fmea.md)): copy-message when WhatsApp cannot be used, a paused banner and catch-up when live updates drop, stale admin edits refused instead of overwriting, unused uploads deleted, and a public `/api/health` that a scheduled GitHub Action calls so the free database does not pause.
 
 Decisions and trade-offs: [design doc](docs/3-design/04-design.md) · interfaces: [API spec](docs/3-design/05-api-spec.md).
 
@@ -67,7 +68,7 @@ A question passes five checks; any failure stops it and is written to the blocke
 2. **Intent judge** — a small model returns strict JSON (`in_scope` / `out_of_scope` / `malicious`) for the question _and_ its history; anything else blocks.
 3. **Main model with tools** — sees only its role's tools (technician 4, admin 7, manager 8), at most 3 calls, arguments validated with Zod.
 4. **Tools** — read-only SQL functions run as the user (RLS applies): whitelisted columns only, never free-text notes; customer contact only for staff or the technician currently assigned. Results reach the model inside an `untrusted_data` block.
-5. **Output screen** — blocks any order number, phone or street address the tools did not return, and any trace of the system prompt.
+5. **Output screen** — blocks any order number, phone or street address the tools did not return, any amount or count that neither a tool nor the question gave, and any trace of the system prompt.
 
 Answers show their source ("Based on: technician_leaderboard, this_week"). If the provider fails, the reply is "Assistant unavailable" (or, when Groq's free-tier rate limit is hit, "The assistant is busy right now… try again in a minute") — no fallback, no partial data.
 
@@ -86,12 +87,12 @@ npm run dev                 # http://127.0.0.1:3000
 
 ## Scripts and tests
 
-| Script             | Does                                                                                            |
-| ------------------ | ----------------------------------------------------------------------------------------------- |
-| `npm run check`    | lint + typecheck + format check + unit tests (incl. property tests)                             |
-| `npm run test:db`  | database tests: RPCs, state machine, RLS per role, audit, flags, KPIs, AI tools                 |
-| `npm run test:e2e` | Playwright on desktop and Pixel 7: journeys, accessibility (axe, WCAG 2.2 AA), security headers |
-| `npm run db:reset` | rebuild the local database from migrations and seed                                             |
+| Script             | Does                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`    | lint + typecheck + format check + unit tests (incl. property tests)                                                                                                       |
+| `npm run test:db`  | database tests: RPCs, state machine, RLS per role, audit, flags, KPIs, AI tools                                                                                           |
+| `npm run test:e2e` | Playwright on desktop Chrome, Pixel 7 and iPhone 15 (WebKit): journeys, phone and desktop layout, accessibility (axe, WCAG 2.2 AA), security headers, performance budgets |
+| `npm run db:reset` | rebuild the local database from migrations and seed                                                                                                                       |
 
 CI runs all of them on every pull request against a throwaway Supabase. Results: [test report](docs/5-testing/09-test-report.md).
 

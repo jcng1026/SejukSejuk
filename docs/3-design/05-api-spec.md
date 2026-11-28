@@ -1,6 +1,6 @@
 # 05 · API Specification
 
-Status: Draft for approval. Three layers: **Postgres RPC** (source of truth), **Next.js Server Actions** (thin wrappers that validate with Zod and call RPCs as the user), and **one HTTP route** for the AI assistant.
+Status: matches v1.1. Three layers: **Postgres RPC** (source of truth), **Next.js Server Actions** (thin wrappers that validate with Zod and call RPCs as the user), and **two HTTP routes**: the AI assistant and the public health check.
 
 ## 0. API style: RPC, not REST
 

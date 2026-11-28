@@ -1,6 +1,6 @@
 # 04 · Design — Architecture, Data, Security, AI, UI
 
-Status: Draft for approval. Requirements referenced by ID from [03-srs.md](../2-requirements/03-srs.md).
+Status: matches v1.1. Requirements referenced by ID from [03-srs.md](../2-requirements/03-srs.md).
 
 ## 1. Architecture
 

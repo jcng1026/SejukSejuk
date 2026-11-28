@@ -6,6 +6,8 @@ export async function demoSignIn(page: Page, who: string): Promise<void> {
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: `Sign in as ${who}` }).click();
   await page.waitForURL(/\/(home|tech)$/);
+  // WebKit can still be finishing the redirect; a goto before it settles is interrupted.
+  await page.waitForLoadState("networkidle");
 }
 
 /**

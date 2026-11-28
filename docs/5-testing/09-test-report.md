@@ -1,18 +1,31 @@
-# 09 · Test Report — v1.0
+# 09 · Test Report — v1.1
 
-Run on 28 Nov 2026 against `chore/release` (local Supabase; e2e with `CI=1`, which serves the production build). Plan: [07](07-test-plan.md) · coverage by requirement: [08](08-traceability-matrix.md).
+Run on 29 Nov 2026 against `main` at `0429d39` (local Supabase; e2e with `CI=1`, which serves the production build). Plan: [07](07-test-plan.md) · coverage by requirement: [08](08-traceability-matrix.md) · failure modes: [FMEA](../3-design/fmea.md).
 
 ## Results
 
 | Suite | Command | Result |
 |---|---|---|
 | Lint, typecheck, format | `npm run check` | Pass |
-| Unit + property (24 files) | `npm run check` | **167 / 167** |
-| Database (10 files) | `npm run test:db` | **102 / 102** |
+| Unit + property (27 files) | `npm run check` | **198 / 198** |
+| Database (10 files) | `npm run test:db` | **116 / 116** |
 | Production build | `npm run build` | Pass |
-| End-to-end, desktop + Pixel 7 (9 specs, incl. accessibility and security) | `npm run test:e2e` | **68 / 68** |
+| End-to-end, desktop Chrome + Pixel 7 + iPhone 15 WebKit (12 specs, incl. layout, accessibility, security and performance) | `npm run test:e2e` | **250 passed, 26 skipped**, in each of four full runs |
 
-The same suites run in CI on every pull request; all seven phase PRs merged green.
+The 26 skips are by design: the live-model question set (`AI_EVAL=1`) and the screenshot generator (`SCREENSHOTS=1`) are opt-in; phone-only and desktop-only layout checks skip on the other size; WebKit skips keyboard tabbing through links (Safari's default) and the chime (Playwright's Windows WebKit has no Web Audio; iOS Safari does).
+
+The same suites run in CI on every pull request; every PR merged green.
+
+## Performance (technician home, production build)
+
+| Budget | Measured |
+|---|---|
+| Largest Contentful Paint on throttled 4G < 2.5 s | 800 ms |
+| JavaScript < 300 KB gzipped | 164 KB |
+
+## Fallbacks (FMEA)
+
+Each fallback built for the highest-risk failure modes has its own test: copy-message when WhatsApp is unusable, Realtime loss and catch-up (connection cut in the browser), a stale admin edit refused with CONFLICT, deleted receipts after replacement, figures the AI was never given blocked, and the public health check. See the [FMEA](../3-design/fmea.md) "Fallbacks built" table.
 
 ## Accessibility (axe, WCAG 2.2 A/AA)
 
@@ -37,7 +50,8 @@ WCAG 2.2's target-size rule (2.5.8) also found jobs drawn over each other on the
 | Technician: another technician's customer phone | "I don't have that data." |
 | Off-topic, bulk-data, history-planted attacks | Blocked and logged |
 | Deployed demo: all staff pages, AI answer | Load and answer (HTTP 200) |
-| Technician home JavaScript | 156 KB compressed (budget 300 KB) |
+| Deployed demo: `/api/health` (29 Nov) | 200 `{"ok":true,"data":{"database":"up"}}`, served from `sin1` |
+| Deployed demo: manager on a phone (29 Nov) | Same shell as the technician: top bar with Menu, bottom tabs, AI button above them |
 
 ## Defects found and fixed during the build (highlights)
 
@@ -49,11 +63,14 @@ WCAG 2.2's target-size rule (2.5.8) also found jobs drawn over each other on the
 | Live AI | Judge refused a technician's own customer phone | Judge examples; the database still decides access |
 | Review | Blocked-request log could be flooded | Log rows need the caller's own counted request |
 | Browser | Realtime joined before the session, so RLS hid every row | Set the Realtime token from the session first |
+| E2E | "Edit details" on New and Assigned orders failed silently on the hidden Reason field | Optional fields may be missing; every form shows the overall error |
+| User | A refused Deactivate squeezed the Team row | The refusal takes its own line, with a link to the technician's jobs |
+| Review | The AI figure screen read "decreased 5000" as a December date and let the number through | Month names must be whole words |
 
 ## Not covered / known gaps
 
-- Largest Contentful Paint on throttled 4G was not measured (no Lighthouse run).
-- Sounds were checked by ear, not automatically.
 - The SQL side of Malaysia-day bucketing has no midnight-boundary test (completion times are set by the server); the TypeScript period maths is property-tested.
-- Only Chromium is tested.
+- Firefox is not tested; Safari is covered by Playwright's WebKit on Windows, not a real iPhone.
+- The live-model question set is opt-in and depends on the Groq free tier, which can answer "busy".
+- Whether one `/api/health` call every third day counts as activity for Supabase's pause timer is checked by watching the project, not by a test.
 - Bulk "mark reviewed" by AI (FR-REV-4, stretch) is not built.

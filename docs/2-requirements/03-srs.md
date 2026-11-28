@@ -1,6 +1,6 @@
 # 03 · Software Requirements Specification (SRS-lite)
 
-Status: Draft for approval · Priority: **M** Must, **S** Should, **C** Could (stretch).
+Status: implemented in v1.1 (stretch items aside) · Priority: **M** Must, **S** Should, **C** Could (stretch).
 
 ## 1. Roles and permissions
 | Capability | Admin | Technician | Manager |
