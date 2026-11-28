@@ -5,6 +5,7 @@ import {
   createOrder,
   demoSignIn,
   mytToday,
+  openMenuOnPhone,
   projectTechnician,
 } from "./helpers";
 
@@ -204,6 +205,8 @@ test("the job-done sound plays, and stays off once the technician switches it of
   const office = await browser.newPage();
   await demoSignIn(office, "admin Aisyah");
   await demoSignIn(page, `technician ${name}`);
+  // The sound switch is in the top bar on desktop and in the Menu on phones.
+  await openMenuOnPhone(page);
   const soundOn = page.getByRole("button", { name: "Sound on" });
   await expect(soundOn).toHaveAttribute("aria-pressed", "true");
   // Playwright's WebKit build for Windows has no Web Audio (iOS Safari does), so there the
@@ -221,11 +224,13 @@ test("the job-done sound plays, and stays off once the technician switches it of
   // Off, and still off after a reload: the choice is saved per user.
   const soundOff = page.getByRole("button", { name: "Sound off" });
   try {
+    await openMenuOnPhone(page);
     await soundOn.click();
     await expect(soundOff).toHaveAttribute("aria-pressed", "false");
     // The switch is disabled while the choice saves; reload only once it is saved.
     await expect(soundOff).toBeEnabled();
     await page.reload();
+    await openMenuOnPhone(page);
     await expect(soundOff).toBeVisible();
 
     await startedJob(office, page, name);
@@ -235,9 +240,46 @@ test("the job-done sound plays, and stays off once the technician switches it of
     if (canListen) expect(await notes()).toBe(0);
   } finally {
     // Leave the technician as the seed has them, even after a failure, for later runs.
+    await openMenuOnPhone(page);
     if (await soundOff.isVisible()) {
       await soundOff.click();
       await expect(soundOn).toBeEnabled();
     }
   }
+});
+
+test("a replaced or dropped receipt is deleted from Storage, not left behind (FMEA #13)", async ({
+  browser,
+  page,
+}) => {
+  const office = await browser.newPage();
+  await demoSignIn(office, "admin Aisyah");
+  await demoSignIn(page, "technician Ali");
+  await startedJob(office, page, "Ali");
+
+  // Record what the browser uploads and what it asks Storage to delete.
+  const uploaded: string[] = [];
+  const deleted: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.includes("/storage/v1/object/job-files")) return;
+    if (request.method() === "POST" && /receipt-/.test(url)) {
+      uploaded.push(decodeURIComponent(new URL(url).pathname).replace(/^.*\/job-files\//, ""));
+    }
+    if (request.method() === "DELETE") deleted.push(request.postData() ?? "");
+  });
+
+  await page.getByLabel("Payment received from customer").check();
+  const receipt = page.getByLabel("Receipt photo (optional)");
+  await receipt.setInputFiles({ name: "first.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByText("Receipt uploaded.")).toBeVisible();
+  await receipt.setInputFiles({ name: "second.png", mimeType: "image/png", buffer: PNG });
+  await expect.poll(() => uploaded.length).toBe(2);
+  // The first receipt was replaced: deleted.
+  await expect.poll(() => deleted.join(" ")).toContain(uploaded[0]);
+
+  // No payment after all: the second one goes too.
+  await expect(page.getByText("Receipt uploaded.")).toBeVisible();
+  await page.getByLabel("Payment received from customer").uncheck();
+  await expect.poll(() => deleted.join(" ")).toContain(uploaded[1]);
 });

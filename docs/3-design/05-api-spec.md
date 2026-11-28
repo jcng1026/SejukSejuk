@@ -59,9 +59,9 @@ Argument names are `p_`-prefixed in SQL (`id` → `p_order_id`, `reason` → `p_
 | Function | Caller | Args | Effect / returns |
 |---|---|---|---|
 | `create_order` | admin | customer_name, customer_phone, customer_address, problem_description, service_type_id, quoted_sen, scheduled_at, technician_id?, admin_notes? | Inserts order (New or Assigned), returns `{id, order_no, status}` |
-| `update_order` | admin | id, customer_name, customer_phone, customer_address, problem_description, service_type_id, quoted_sen, admin_notes?, reason? | New/Assigned: free; In Progress: `reason` required (override); Job Done onwards: INVALID_TRANSITION. Technician and schedule change via their own RPCs |
-| `assign_order` | admin | id, technician_id, reason? | New→Assigned; reassign while Assigned, or override while In Progress (reason required for both) |
-| `reschedule_order` | admin | id, scheduled_at, reason | Updates time, `reschedule_count += 1` |
+| `update_order` | admin | id, customer_name, customer_phone, customer_address, problem_description, service_type_id, quoted_sen, admin_notes?, reason?, expected_updated_at? | New/Assigned: free; In Progress: `reason` required (override); Job Done onwards: INVALID_TRANSITION. Technician and schedule change via their own RPCs |
+| `assign_order` | admin | id, technician_id, reason?, expected_updated_at? | New→Assigned; reassign while Assigned, or override while In Progress (reason required for both) |
+| `reschedule_order` | admin | id, scheduled_at, reason, expected_updated_at? | Updates time, `reschedule_count += 1` |
 | `start_job` | tech (assigned) / admin + reason | id, reason? | Assigned→In Progress, `started_at = now()` |
 | `complete_job` | tech (assigned) / admin + reason | id, work_done, extra_sen, remarks?, payment_amount_sen?, payment_method?, payment_receipt_path?, reason? | Writes completion and one payment per job (upsert), In Progress→Job Done; the `orders_on_job_done` trigger then raises flags, queues the WhatsApp message and notifies staff (design §4). Attachments are registered separately (`register_attachment`, Phase 2) |
 | `review_order` | manager | id, decision `approve`\|`send_back`, reason? | Job Done→Reviewed, or →In Progress (reason required) |
@@ -87,7 +87,9 @@ File uploads: the browser uploads directly to Storage with the user's session (p
 
 ## 3a. Screen-to-backend map
 
-How to read it: **Front-end call** is what the screen invokes. A *Server Component* loads data while the page renders (a direct Supabase query as the signed-in user, so RLS applies). An *action* is a Next.js Server Action — not a public URL. **Backend** is the RPC, table query, Storage call or channel that does the work. The only public HTTP endpoints are `/api/ai/chat` and the read-only `GET /api/calendar` (FullCalendar fetches events while it renders, which a Server Action cannot serve).
+How to read it: **Front-end call** is what the screen invokes. A *Server Component* loads data while the page renders (a direct Supabase query as the signed-in user, so RLS applies). An *action* is a Next.js Server Action — not a public URL. **Backend** is the RPC, table query, Storage call or channel that does the work. The only public HTTP endpoints are `/api/ai/chat` and the read-only `GET /api/calendar` (FullCalendar fetches events while it renders, which a Server Action cannot serve), both for signed-in users, and `GET /api/health`, open to anyone: it answers `{"ok":true,"data":{"database":"up"}}` or 503, and a scheduled GitHub Action calls it to keep the free Supabase project awake.
+
+**Stale edits**: `update_order`, `assign_order` and `reschedule_order` take an optional `expected_updated_at` (the order's `updated_at` as the page loaded it; the app always sends it). If the order changed since, they refuse with `CONFLICT` ("This order changed since you opened it…") instead of overwriting another admin's change.
 
 ### Sign-in
 | Screen / control | Front-end call | Backend | Role |

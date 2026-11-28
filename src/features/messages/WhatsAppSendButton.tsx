@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { formatMytWhen } from "@/features/orders/schedule";
 
 import { markWhatsAppSentAction } from "./actions";
+import { CopyMessageButton } from "./CopyMessageButton";
 import type { FeedbackMessage } from "./queries";
 
 /** Opens WhatsApp with the pre-filled feedback request and records the send. */
@@ -34,6 +35,8 @@ export function WhatsAppSendButton({ message }: { message: FeedbackMessage }) {
       >
         {sentAt ? "Resend feedback request on WhatsApp" : "Send feedback request on WhatsApp"}
       </a>
+      {/* No WhatsApp on this device, or the customer is not on WhatsApp: send it another way. */}
+      <CopyMessageButton link={message.link} />
       <p role="status" className="text-center text-xs text-muted-foreground">
         {sentAt ? `Last sent ${formatMytWhen(sentAt)}` : "Not sent yet"}
       </p>

@@ -26,6 +26,8 @@ export interface EditableOrder {
   adminNotes: string | null;
   scheduledAt: string;
   technicianId: string | null;
+  /** As loaded; the database refuses the edit if the order changed since (FMEA #8). */
+  updatedAt: string;
 }
 
 interface OrderAdminActionsProps {
@@ -103,7 +105,7 @@ export function OrderAdminActions({
             : "Update customer and job details."
         }
         submitLabel="Save changes"
-        action={updateOrderAction.bind(null, order.id)}
+        action={updateOrderAction.bind(null, order.id, order.updatedAt)}
       >
         {(errors) => (
           <>
@@ -194,7 +196,7 @@ export function OrderAdminActions({
             : "The job moves to Assigned."
         }
         submitLabel="Assign"
-        action={assignOrderAction.bind(null, order.id)}
+        action={assignOrderAction.bind(null, order.id, order.updatedAt)}
       >
         {(errors) => (
           <>
@@ -216,7 +218,7 @@ export function OrderAdminActions({
           title="Reschedule job"
           description="Counts as a reschedule for the assigned technician."
           submitLabel="Reschedule"
-          action={rescheduleOrderAction.bind(null, order.id)}
+          action={rescheduleOrderAction.bind(null, order.id, order.updatedAt)}
         >
           {(errors) => (
             <>

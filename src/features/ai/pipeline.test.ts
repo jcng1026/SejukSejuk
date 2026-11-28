@@ -176,6 +176,25 @@ describe("answerQuestion", () => {
     expect(logBlocked).toHaveBeenCalledWith(7, "output", "unseen_order", expect.any(String));
   });
 
+  it("lets the answer repeat numbers from the question, but no other unseen figure (FMEA #24)", async () => {
+    const question = "Show the top 3 jobs from the last 7 days";
+    const echoes = scripted(
+      judge("in_scope"),
+      toolCall("jobs_list", { date_range: "this_week" }),
+      say("Top 3 of the last 7 days: only 1 job, ORD-261128-0007."),
+    );
+    expect(await answerQuestion(deps(echoes).value, question, [])).toMatchObject({ ok: true });
+
+    const invents = scripted(
+      judge("in_scope"),
+      toolCall("jobs_list", { date_range: "this_week" }),
+      say("Top 3 of the last 7 days: 12 jobs."),
+    );
+    const { value, logBlocked } = deps(invents);
+    expect(await answerQuestion(value, question, [])).toMatchObject({ ok: false });
+    expect(logBlocked).toHaveBeenCalledWith(7, "output", "unseen_figure", expect.any(String));
+  });
+
   it("says the assistant is unavailable when the provider fails or no key is set (FR-AI-9)", async () => {
     const failing: Llm = async () => {
       throw new AiUnavailable("timeout");

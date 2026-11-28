@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 
 import {
   closeExtraContexts,
@@ -8,6 +8,7 @@ import {
   jobDoneOrder,
   mytToday,
   severityAndTime,
+  waitForContent,
 } from "./helpers";
 
 test.afterEach(closeExtraContexts);
@@ -219,4 +220,39 @@ test("a High flag chimes for the office, live (FR-NOT-4)", async ({ browser, pag
   });
   // …and with it the High-flag chime: three notes (other tests' High flags may add more).
   await expect.poll(notes, { message: "chime played" }).toBeGreaterThanOrEqual(before + 3);
+});
+
+test("live updates that drop say so, then catch up on what was missed (FMEA #19)", async ({
+  browser,
+  page,
+}) => {
+  // Stand between the browser and Realtime: pass traffic through, cut it, refuse reconnects.
+  let isReachable = true;
+  const open: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (socket) => {
+    if (!isReachable) {
+      void socket.close();
+      return;
+    }
+    socket.connectToServer();
+    open.push(socket);
+  });
+
+  await demoSignIn(page, "manager Rahman");
+  await waitForContent(page);
+  const paused = page.getByText("Live updates are paused: reconnecting.", { exact: false });
+  await expect(paused).toHaveCount(0);
+
+  isReachable = false;
+  await Promise.all(open.splice(0).map((socket) => socket.close()));
+  await expect(paused.first()).toBeVisible({ timeout: 15_000 });
+
+  // While the connection is down, a High-flag job comes in: no live event can arrive.
+  const { orderNo } = await jobDoneOrder(browser, `E2E Reconnect ${Date.now()}`, { paidRm: "100" });
+
+  // Once Realtime is reachable again the warning clears and the bell catches up, no reload.
+  isReachable = true;
+  await expect(paused).toHaveCount(0, { timeout: 30_000 });
+  await page.getByRole("button", { name: /^Notifications, \d+ unread$/ }).click();
+  await expect(page.getByText(orderNo).first()).toBeVisible();
 });

@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { errorProps, FormField, SELECT_CLASS } from "@/features/orders/FormField";
 
-import { uploadToJobFolder } from "./useJobUploads";
+import { discardUpload, uploadToJobFolder } from "./useJobUploads";
 
 type ReceiptState =
   | { status: "uploading" }
@@ -26,6 +26,8 @@ export function PaymentFields({ orderId, finalSen, errors, onBusyChange }: Payme
   const [amount, setAmount] = useState("");
   const [receipt, setReceipt] = useState<ReceiptState | null>(null);
   const latest = useRef(0);
+  /** The uploaded receipt the form would record; replaced or dropped ones are deleted. */
+  const currentReceipt = useRef<string | null>(null);
 
   async function uploadReceipt(file: File) {
     const attempt = ++latest.current;
@@ -33,8 +35,14 @@ export function PaymentFields({ orderId, finalSen, errors, onBusyChange }: Payme
     onBusyChange(true);
     try {
       const path = await uploadToJobFolder(orderId, file, "receipt-");
-      // A newer pick wins; ignore answers for receipts the user replaced.
-      if (attempt === latest.current) setReceipt({ status: "done", path });
+      // A newer pick wins: a receipt the user already replaced is deleted, not kept.
+      if (attempt !== latest.current) {
+        discardUpload(path);
+        return;
+      }
+      if (currentReceipt.current) discardUpload(currentReceipt.current);
+      currentReceipt.current = path;
+      setReceipt({ status: "done", path });
     } catch (error) {
       if (attempt === latest.current) {
         setReceipt({
@@ -50,6 +58,15 @@ export function PaymentFields({ orderId, finalSen, errors, onBusyChange }: Payme
 
   function handlePaidChange(checked: boolean) {
     setIsPaid(checked);
+    // No payment after all: the receipt will not be recorded, so delete it. Moving `latest`
+    // on also makes an upload still in flight delete its file when it lands.
+    if (!checked) {
+      latest.current += 1;
+      if (currentReceipt.current) discardUpload(currentReceipt.current);
+      currentReceipt.current = null;
+      setReceipt(null);
+      onBusyChange(false);
+    }
     // Suggest the final amount the first time; never overwrite what was typed.
     if (checked && amount === "") setAmount((finalSen / 100).toFixed(2));
   }

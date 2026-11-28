@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { Button } from "@/components/ui/button";
 import { OrderAdminActions, type EditableOrder } from "@/features/orders/OrderAdminActions";
+import { CopyMessageButton } from "@/features/messages/CopyMessageButton";
 import { getFeedbackMessage } from "@/features/messages/queries";
 import { WhatsAppSendButton } from "@/features/messages/WhatsAppSendButton";
 import { getOrderDetail, type OrderDetail } from "@/features/orders/order-detail";
@@ -41,6 +42,7 @@ function toEditable(order: OrderDetail): EditableOrder {
     adminNotes: order.adminNotes,
     scheduledAt: order.scheduledAt,
     technicianId: order.technician?.id ?? null,
+    updatedAt: order.updatedAt,
   };
 }
 
@@ -100,6 +102,8 @@ async function Order({ params, searchParams }: PageProps<"/orders/[id]">) {
               </a>
             </Button>
           )}
+          {/* The same job details, to send another way if WhatsApp cannot be used. */}
+          {notifyLink && <CopyMessageButton link={notifyLink} />}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-4">

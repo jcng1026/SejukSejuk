@@ -26,6 +26,8 @@ export interface OrderDetail {
   createdBy: string | null;
   assignedBy: string | null;
   createdAt: string;
+  /** When the order row last changed: sent back with edits to catch concurrent ones (FMEA #8). */
+  updatedAt: string;
   completion: {
     workDone: string;
     extraSen: number;
@@ -64,7 +66,7 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     .from("orders")
     .select(
       `id, order_no, status, customer_name, customer_phone, customer_address, problem_description,
-       service_type_id, quoted_sen, scheduled_at, admin_notes, reschedule_count, created_at,
+       service_type_id, quoted_sen, scheduled_at, admin_notes, reschedule_count, created_at, updated_at,
        service_types(name),
        technician:profiles!orders_technician_id_fkey(id, full_name, phone),
        creator:profiles!orders_created_by_fkey(full_name),
@@ -108,6 +110,7 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     createdBy: firstOf(order.creator)?.full_name ?? null,
     assignedBy: firstOf(order.assigner)?.full_name ?? null,
     createdAt: order.created_at,
+    updatedAt: order.updated_at,
     completion: completion
       ? {
           workDone: completion.work_done,

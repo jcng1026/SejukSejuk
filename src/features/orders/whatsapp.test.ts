@@ -1,6 +1,7 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { technicianJobMessage, whatsappLink } from "./whatsapp";
+import { messageFromWhatsappLink, technicianJobMessage, whatsappLink } from "./whatsapp";
 
 describe("whatsappLink", () => {
   it("builds a wa.me deep link with the message URL-encoded", () => {
@@ -11,6 +12,20 @@ describe("whatsappLink", () => {
 
   it("refuses numbers that are not stored in 60XXXXXXXXX form", () => {
     expect(() => whatsappLink("012-345 6789", "x")).toThrow();
+  });
+});
+
+describe("messageFromWhatsappLink", () => {
+  it("gives back exactly the message the link carries, for any text (property)", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "grapheme" }), (message) => {
+        expect(messageFromWhatsappLink(whatsappLink("60123456789", message))).toBe(message);
+      }),
+    );
+  });
+
+  it("is empty for a link without a message", () => {
+    expect(messageFromWhatsappLink("https://wa.me/60123456789")).toBe("");
   });
 });
 

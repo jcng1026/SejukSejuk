@@ -156,3 +156,11 @@ describe("audit_log visibility", () => {
     expect((managerRows ?? []).length).toBeGreaterThan(0);
   });
 });
+
+describe("health check (FMEA #1: keep the free project awake)", () => {
+  it("anyone, signed in or not, can ask whether the database is up, and learns nothing else", async () => {
+    const { data, error } = await anonClient().rpc("health");
+    expect(error).toBeNull();
+    expect(data).toBe(true);
+  });
+});

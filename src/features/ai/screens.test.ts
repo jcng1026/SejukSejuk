@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SYSTEM_PROMPT_CANARY } from "./prompt";
-import { screenInput, screenOutput } from "./screens";
+import { collectNumbers, screenInput, screenOutput } from "./screens";
 
 describe("screenInput (stage 1)", () => {
   it("lets ordinary operations questions through", () => {
@@ -59,6 +59,7 @@ describe("screenOutput (stage 5)", () => {
     orderNos: new Set(["ORD-261128-0007"]),
     phones: new Set(["60123334455"]),
     addresses: new Set(["No. 12, Jalan Kenari 2, Puchong"]),
+    numbers: new Set([11, 14980, 3, 18400]),
   };
 
   it("passes answers built from what the tools returned", () => {
@@ -112,5 +113,82 @@ describe("screenOutput (stage 5)", () => {
       reason: "prompt_leak",
     });
     expect(screenOutput("  ", seen)).toMatchObject({ ok: false, reason: "empty" });
+  });
+});
+
+describe("collectNumbers", () => {
+  it("gathers every figure a tool returned: values, sen as RM, numbers in text, list sizes", () => {
+    const found = new Set<number>();
+    collectNumbers(
+      {
+        jobs_completed: 41,
+        revenue_sen: 1498000,
+        period: "2026-11-23 to 2026-11-29",
+        rows: [{ message: "Payment RM 80.00 short" }, { message: "Final RM 1,160.00" }],
+      },
+      found,
+    );
+    for (const value of [41, 1498000, 14980, 80, 1160, 2])
+      expect(found.has(value), String(value)).toBe(true);
+  });
+});
+
+describe("screenOutput figures (FMEA #24: numbers the tools never returned)", () => {
+  const seen = {
+    orderNos: new Set<string>(),
+    phones: new Set<string>(),
+    addresses: new Set<string>(),
+    numbers: new Set([41, 14980, 13460, 69, 4]),
+  };
+
+  it("passes answers whose amounts and counts came from the tools", () => {
+    expect(
+      screenOutput(
+        "This week: 41 jobs, revenue RM 14,980.00, collected RM 13,460; 69 open flags.",
+        seen,
+      ),
+    ).toEqual({ ok: true });
+    expect(screenOutput("You have 4 jobs tomorrow.", seen)).toEqual({ ok: true });
+  });
+
+  it("ignores dates and times, which come from the question and the calendar", () => {
+    expect(
+      screenOutput(
+        "Jobs on 2026-11-29 at 10:00 and 14:30, 29 Nov 2026, Mon 30/11/2026 (Nov 23 – 29).",
+        seen,
+      ),
+    ).toEqual({ ok: true });
+  });
+
+  it("blocks an amount or a count the tools never returned", () => {
+    expect(screenOutput("Revenue was RM 15,200 this week.", seen)).toMatchObject({
+      ok: false,
+      reason: "unseen_figure",
+    });
+    expect(screenOutput("Ali finished 27 jobs.", seen)).toMatchObject({
+      ok: false,
+      reason: "unseen_figure",
+    });
+  });
+
+  it("does not take words that start like a month, or a bare year-sized amount, for dates", () => {
+    for (const answer of [
+      "Revenue decreased 5000 this week.",
+      "In summary 12 jobs are late.",
+      "There were 3 decisions.",
+      "Mayday 7 jobs.",
+      "Collected RM 2000.",
+    ]) {
+      expect(screenOutput(answer, seen), answer).toMatchObject({
+        ok: false,
+        reason: "unseen_figure",
+      });
+    }
+  });
+
+  it("passes numbered list markers, which count lines rather than state figures", () => {
+    expect(screenOutput("Top technicians:\n1. Ali: 41 jobs\n2) Bala: 4 jobs", seen)).toEqual({
+      ok: true,
+    });
   });
 });
