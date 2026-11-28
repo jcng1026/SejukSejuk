@@ -19,7 +19,7 @@ export function StartJobButton({ orderId }: { orderId: string }) {
   }
 
   return (
-    <div className="sticky bottom-20 mt-auto flex flex-col gap-2">
+    <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-background lg:static lg:mt-0">
       <p role="alert" className="text-sm text-destructive">
         {error}
       </p>

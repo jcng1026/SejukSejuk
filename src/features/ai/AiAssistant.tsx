@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -75,9 +76,16 @@ export function AiAssistant({
   isAboveTabs = false,
 }: {
   role: Role;
-  /** Technician screens have a bottom tab bar and a pinned main action above it; keep the button clear of both. */
+  /** Technician phone screens have a bottom tab bar (and, on a job, a pinned action above it); keep the button clear of both. */
   isAboveTabs?: boolean;
 }) {
+  // Only a job page pins its main action above the tabs; elsewhere sit just above the tabs.
+  const isOnJob = usePathname().startsWith("/tech/jobs/");
+  const placement = !isAboveTabs
+    ? { button: "bottom-4", panel: "bottom-24" }
+    : isOnJob
+      ? { button: "bottom-40 lg:bottom-4", panel: "bottom-60 lg:bottom-24" }
+      : { button: "bottom-28 lg:bottom-4", panel: "bottom-48 lg:bottom-24" };
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -140,7 +148,7 @@ export function AiAssistant({
           role="dialog"
           aria-label="AI assistant"
           onKeyDown={(event) => event.key === "Escape" && setIsOpen(false)}
-          className={`fixed right-4 ${isAboveTabs ? "bottom-60" : "bottom-24"} z-40 flex max-h-[min(36rem,calc(100dvh-8rem))] w-[min(24rem,calc(100vw-2rem))] flex-col rounded-2xl border bg-card shadow-xl`}
+          className={`fixed right-4 ${placement.panel} z-40 flex max-h-[min(36rem,calc(100dvh-8rem))] w-[min(24rem,calc(100vw-2rem))] flex-col rounded-2xl border bg-card shadow-xl`}
         >
           <header className="flex items-center justify-between border-b px-4 py-3">
             <h2 className="text-base font-semibold">Ask about your operations</h2>
@@ -221,7 +229,7 @@ export function AiAssistant({
         aria-label={isOpen ? "Close AI assistant" : "Ask AI"}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
-        className={`fixed right-4 ${isAboveTabs ? "bottom-40" : "bottom-4"} z-40 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:brightness-110 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none`}
+        className={`fixed right-4 ${placement.button} z-40 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:brightness-110 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none`}
       >
         <SparkleIcon />
       </button>

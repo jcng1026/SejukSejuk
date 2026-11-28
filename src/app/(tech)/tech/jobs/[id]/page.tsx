@@ -26,7 +26,8 @@ export default async function TechnicianJobPage({
   const feedback = job.completion ? await getFeedbackMessage(job.id) : null;
 
   return (
-    <>
+    // A readable column on desktop; flex-1 keeps the main action at the bottom on phones.
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4">
       {query.done === "1" && (
         <p
           role="status"
@@ -160,6 +161,6 @@ export default async function TechnicianJobPage({
           )}
         </section>
       )}
-    </>
+    </div>
   );
 }

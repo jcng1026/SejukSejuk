@@ -8,6 +8,7 @@ import { getFeedbackMessage } from "@/features/messages/queries";
 import { WhatsAppSendButton } from "@/features/messages/WhatsAppSendButton";
 import { getOrderDetail, type OrderDetail } from "@/features/orders/order-detail";
 import { OrderDetailView, OrderHeader } from "@/features/orders/OrderDetailView";
+import { CloseOrderButton, ReviewActions } from "@/features/review/ReviewActions";
 import { isStoredPhone } from "@/features/orders/phone";
 import {
   listServiceTypes,
@@ -109,6 +110,17 @@ async function Order({ params, searchParams }: PageProps<"/orders/[id]">) {
             serviceTypes={serviceTypes}
             technicians={technicians}
             dayLoad={dayLoad}
+          />
+        )}
+        {/* FR-REV-2/3: the manager can decide from the order itself, not only from the queue. */}
+        {user.role === "manager" && order.status === "job_done" && (
+          <ReviewActions orderId={order.id} orderNo={order.orderNo} />
+        )}
+        {user.role === "manager" && order.status === "reviewed" && (
+          <CloseOrderButton
+            orderId={order.id}
+            orderNo={order.orderNo}
+            isUnderpaid={(order.payment?.amountSen ?? 0) < (order.completion?.finalSen ?? 0)}
           />
         )}
       </div>

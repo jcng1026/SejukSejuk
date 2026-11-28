@@ -44,7 +44,7 @@ type ErrorCode =
 | `CONFLICT` | Data changed since you loaded it, or a uniqueness clash | Two admins reassigning the same order at once | 409 | "This order changed — reload" |
 | `RATE_LIMITED` | Too many requests in the window | 21st AI question within an hour | 429 | Show when the limit resets |
 | `AI_BLOCKED` | A guardrail stage refused the question or answer (logged) | Prompt-injection attempt; off-topic question | 200 (`ok:false`) | Generic "I can't help with that" |
-| `AI_UNAVAILABLE` | AI provider failed or timed out (fail closed) | Groq outage | 503 | "Assistant unavailable, try later" |
+| `AI_UNAVAILABLE` | AI provider failed or timed out (fail closed) | Groq outage; Groq 429 rate limit | 503 | "Assistant unavailable, try later"; on a 429: "The assistant is busy right now … try again in a minute" |
 | `INTERNAL` | Unexpected server error (logged with details) | Bug, database down | 500 | "Something went wrong" + retry |
 
 `NOT_FOUND` is deliberately used instead of `FORBIDDEN` when RLS hides a row, so the app never confirms that someone else's order exists.
@@ -191,13 +191,14 @@ const DateRange = z.union([
   z.object({ from: z.string().date(), to: z.string().date() })   // ≤ 92 days
 ]);
 
-jobs_list:              { technician?: string; status?: Status; date_range: DateRange; limit?: number /* ≤ 20 */ }
+jobs_list:              { technician?: string; status?: Status; date_range: DateRange; limit?: number /* default 10, ≤ 20 */ }
 job_detail:             { order_no: string /* ^ORD-\d{6}-\d{4}$ */ }
 job_counts:             { status?: Status | 'completed'; date_range: DateRange; group_by?: 'technician'|'service_type'|'day' }  // 'completed' counts finished jobs by completion date
 technician_leaderboard: { date_range: DateRange; metric: 'jobs_completed'|'revenue'|'flags'|'reschedules' }
 technician_workload:    { week: 'this_week'|'last_week'|'next_week' }
-flags_summary:          { severity?: 'high'|'medium'|'low'; status?: 'open'|'resolved'; date_range: DateRange }
+flags_summary:          { severity?: 'high'|'medium'|'low'; status?: 'open'|'resolved'; date_range: DateRange }  // → { total, by_severity, by_rule, most_serious: 10 rows, truncated? } from ≤ 500 rows
 revenue_summary:        { date_range: DateRange; group_by?: 'technician'|'service_type'|'day' }
+business_overview:      { date_range: DateRange }  // kpi_summary + open flags + awaiting review; revenue/payments for managers only
 ```
 
 **Tool result columns (whitelist)**: `order_no, status, service_type, technician_name, scheduled_at, completed_at, quoted_rm, final_rm, flag_severity, flag_rule_code` (flags summary adds the flag's `status` and `raised_at`; the leaderboard adds average start→done minutes), plus aggregates.

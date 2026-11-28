@@ -6,7 +6,7 @@ import type { Result } from "@/lib/result";
 import { runAgent, type ChatTurn } from "./agent";
 import { startDeadline } from "./deadline";
 import { judgeIntent } from "./intent";
-import { AiUnavailable, type Llm } from "./llm";
+import { AiBusy, AiUnavailable, type Llm } from "./llm";
 import { screenInput, screenOutput } from "./screens";
 import type { Source, ToolContext } from "./tools";
 
@@ -43,10 +43,15 @@ export interface ChatAnswer {
 export const BLOCKED_MESSAGE =
   "I can't help with that. Ask me about jobs, technicians, schedules or flags.";
 export const UNAVAILABLE_MESSAGE = "Assistant unavailable. Please try again later.";
+export const BUSY_MESSAGE =
+  "The assistant is busy right now (the free AI tier allows a few questions a minute). Please try again in a minute.";
 
-const unavailable = (): Result<ChatAnswer> => ({
+const unavailable = (error?: unknown): Result<ChatAnswer> => ({
   ok: false,
-  error: { code: "AI_UNAVAILABLE", message: UNAVAILABLE_MESSAGE },
+  error: {
+    code: "AI_UNAVAILABLE",
+    message: error instanceof AiBusy ? BUSY_MESSAGE : UNAVAILABLE_MESSAGE,
+  },
 });
 
 /** History is client-supplied, so every turn is screened like a new question. */
@@ -87,7 +92,7 @@ export async function answerQuestion(
       `judge unavailable: ${error.message}`,
       question,
     );
-    return unavailable();
+    return unavailable(error);
   }
   if (!verdict.ok) return block("intent", verdict.reason);
 
@@ -112,7 +117,11 @@ export async function answerQuestion(
     );
     return { ok: true, data: { answer: result.answer, sources: result.sources, proposal: null } };
   } catch (error) {
-    if (error instanceof AiUnavailable) return unavailable();
+    if (error instanceof AiUnavailable) {
+      // Only the provider's status and error code: enough to diagnose, nothing from the question.
+      console.error("AI main model unavailable", { reason: error.message });
+      return unavailable(error);
+    }
     throw error;
   }
 }

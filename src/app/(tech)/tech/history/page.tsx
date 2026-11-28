@@ -12,7 +12,7 @@ export default async function TechnicianHistoryPage() {
       {jobs.length === 0 ? (
         <p className="text-muted-foreground">No completed jobs yet.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-2 pb-20 lg:grid lg:grid-cols-2 lg:pb-0 xl:grid-cols-3">
           {jobs.map((job) => (
             <JobRow key={job.id} job={job} showDate />
           ))}

@@ -201,4 +201,52 @@ describe("set_technician_active", () => {
     });
     expectErrorCode(error, "CONFLICT");
   });
+
+  it("reactivates a technician, and deactivates again once they have no open jobs", async () => {
+    // Hafiz is seeded deactivated with no open jobs; the test leaves him that way.
+    const hafiz = userId("hafiz");
+    const isActive = async () =>
+      (await manager.from("profiles").select("is_active").eq("id", hafiz).single()).data?.is_active;
+
+    const setActive = (active: boolean) =>
+      manager.rpc("set_technician_active", { p_profile_id: hafiz, p_active: active });
+
+    try {
+      expect((await setActive(true)).error).toBeNull();
+      expect(await isActive()).toBe(true);
+      expect((await setActive(false)).error).toBeNull();
+      expect(await isActive()).toBe(false);
+    } finally {
+      // Other tests rely on Hafiz staying deactivated, even if an assertion above failed.
+      await setActive(false);
+    }
+  });
+
+  it("is manager-only, for reactivation as well", async () => {
+    const { error } = await admin.rpc("set_technician_active", {
+      p_profile_id: userId("hafiz"),
+      p_active: true,
+    });
+    expectErrorCode(error, "FORBIDDEN");
+  });
+});
+
+describe("set_sound_enabled (FR-NOT-4)", () => {
+  const soundOf = async (client: SupabaseClient, user: "ali" | "rahman") =>
+    (await client.from("profiles").select("sound_enabled").eq("id", userId(user)).single()).data
+      ?.sound_enabled;
+
+  it("is on by default and each user switches only their own", async () => {
+    expect(await soundOf(manager, "ali")).toBe(true);
+    try {
+      expect((await ali.rpc("set_sound_enabled", { p_enabled: false })).error).toBeNull();
+      expect(await soundOf(manager, "ali")).toBe(false);
+      // The manager's own setting is untouched.
+      expect(await soundOf(manager, "rahman")).toBe(true);
+    } finally {
+      // Back to the seeded default, even if an assertion above failed.
+      expect((await ali.rpc("set_sound_enabled", { p_enabled: true })).error).toBeNull();
+    }
+    expect(await soundOf(manager, "ali")).toBe(true);
+  });
 });

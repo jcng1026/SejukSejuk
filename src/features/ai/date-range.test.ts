@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { addDays } from "@/features/kpi/period";
 
-import { AI_RANGE_KEYS, dateRangeSchema, resolveAiRange } from "./date-range";
+import { AI_RANGE_KEYS, dateRangeSchema, resolveAiRange, withMytTimes } from "./date-range";
 
 // Friday 27 Nov 2026, 10:00 in Malaysia.
 const FRIDAY = new Date("2026-11-27T02:00:00Z");
@@ -79,5 +79,25 @@ describe("dateRangeSchema", () => {
     ]) {
       expect(dateRangeSchema.safeParse(bad).success).toBe(false);
     }
+  });
+});
+
+describe("withMytTimes", () => {
+  it("turns every *_at timestamp, however deep, into Malaysia time", () => {
+    const data = {
+      total: 1,
+      most_serious: [{ order_no: "ORD-261128-0011", raised_at: "2026-11-28T18:30:00Z" }],
+      rows: [{ scheduled_at: "2026-11-29T02:00:00+00:00", completed_at: null }],
+    };
+    expect(withMytTimes(data)).toEqual({
+      total: 1,
+      most_serious: [{ order_no: "ORD-261128-0011", raised_at: "2026-11-29 02:30 MYT" }],
+      rows: [{ scheduled_at: "2026-11-29 10:00 MYT", completed_at: null }],
+    });
+  });
+
+  it("leaves other fields and non-timestamp strings alone", () => {
+    const data = { period: "2026-11-01 to 2026-11-30", note_at: "not a date", count: 3 };
+    expect(withMytTimes(data)).toEqual(data);
   });
 });

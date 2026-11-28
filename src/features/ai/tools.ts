@@ -38,6 +38,42 @@ const STATUSES = ["new", "assigned", "in_progress", "job_done", "reviewed", "clo
 const EVERY_ROLE: readonly Role[] = ["technician", "admin", "manager"];
 const STAFF: readonly Role[] = ["admin", "manager"];
 const MAX_ROWS = 20;
+/** Unless the model asks for more: fewer rows, fewer tokens against the provider's per-minute limit. */
+const DEFAULT_JOB_ROWS = 10;
+/** Flag rows the model sees in full; the rest are counted. */
+const FLAGS_SHOWN = 10;
+/** ai_flags_summary returns at most this many rows (migration 20261130000200). */
+const FLAG_ROWS_CAP = 500;
+
+type FlagRow = {
+  order_no: string;
+  severity: string;
+  status: string;
+  rule_code: string;
+  technician_name: string | null;
+  raised_at: string;
+};
+
+function countBy(rows: readonly FlagRow[], key: keyof FlagRow): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    const value = String(row[key] ?? "none");
+    counts[value] = (counts[value] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Totals by severity and rule, plus the most serious few: small enough for the model's budget. */
+function summariseFlags(rows: readonly FlagRow[]) {
+  return {
+    total: rows.length,
+    // At the cap the counts are a floor, and the model must say "at least".
+    ...(rows.length >= FLAG_ROWS_CAP ? { truncated: true } : {}),
+    by_severity: countBy(rows, "severity"),
+    by_rule: countBy(rows, "rule_code"),
+    most_serious: rows.slice(0, FLAGS_SHOWN),
+  };
+}
 
 export class ToolFailure extends Error {}
 
@@ -99,7 +135,7 @@ const jobsList: ToolDef<{
       ...period(range),
       p_technician_id: await technicianId(context, args.technician),
       p_status: args.status ?? null,
-      p_limit: args.limit ?? MAX_ROWS,
+      p_limit: args.limit ?? DEFAULT_JOB_ROWS,
     });
     return { data, source: { tool: "jobs_list", period: range.label } };
   },
@@ -232,12 +268,12 @@ const flagsSummary: ToolDef<{
   roles: EVERY_ROLE,
   async run(context, args) {
     const range = resolveAiRange(args.date_range, context.now);
-    const data = await runReadRpc(context, "ai_flags_summary", {
+    const rows = (await runReadRpc(context, "ai_flags_summary", {
       ...period(range),
       p_severity: args.severity ?? null,
       p_status: args.status ?? null,
-    });
-    return { data, source: { tool: "flags_summary", period: range.label } };
+    })) as FlagRow[];
+    return { data: summariseFlags(rows), source: { tool: "flags_summary", period: range.label } };
   },
 };
 
@@ -264,6 +300,57 @@ const revenueSummary: ToolDef<{
   },
 };
 
+type KpiSummaryRow = {
+  jobs_completed: number;
+  revenue_sen: number;
+  payments_sen: number;
+  open_flags: number;
+};
+
+/** Jobs waiting for a manager's review right now (any date). */
+async function awaitingReview(context: ToolContext): Promise<number> {
+  const { count, error } = await context.supabase
+    .from("orders")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "job_done");
+  if (error) {
+    console.error("AI review backlog count failed", { message: error.message });
+    throw new ToolFailure("That data could not be loaded.");
+  }
+  return count ?? 0;
+}
+
+const businessOverview: ToolDef<{ date_range: z.infer<typeof dateRangeSchema> }> = {
+  name: "business_overview",
+  description:
+    'Overall picture for a period: jobs completed, revenue and payments (managers), open flags and jobs awaiting review now. Use it first for broad questions like "how are we doing?" or "summary of this week".',
+  args: z.object({ date_range: dateRangeSchema }).strict(),
+  roles: STAFF,
+  async run(context, args) {
+    const range = resolveAiRange(args.date_range, context.now);
+    const [rows, backlog] = await Promise.all([
+      runReadRpc(context, "kpi_summary", period(range)) as Promise<KpiSummaryRow[]>,
+      awaitingReview(context),
+    ]);
+    const summary = rows[0];
+    if (!summary) throw new ToolFailure("That data could not be loaded.");
+    const data = {
+      period: `${range.from} to ${range.to}`,
+      jobs_completed: summary.jobs_completed,
+      // Money is a manager view (FR-AI-3).
+      ...(context.role === "manager"
+        ? {
+            revenue_rm: Number(summary.revenue_sen) / 100,
+            payments_collected_rm: Number(summary.payments_sen) / 100,
+          }
+        : {}),
+      open_flags_now: summary.open_flags,
+      awaiting_review_now: backlog,
+    };
+    return { data, source: { tool: "business_overview", period: range.label } };
+  },
+};
+
 // Each definition keeps its own argument type; the registry erases it once.
 type AnyTool = ToolDef<never>;
 const TOOLS = [
@@ -273,6 +360,7 @@ const TOOLS = [
   leaderboard,
   workload,
   flagsSummary,
+  businessOverview,
   revenueSummary,
 ] as unknown as readonly AnyTool[];
 

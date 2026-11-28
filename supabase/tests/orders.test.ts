@@ -87,3 +87,28 @@ describe("direct table writes", () => {
     }
   });
 });
+
+describe("service types (FR-ORD-13)", () => {
+  // The seeded lookup table, in id order: the order form lists exactly these (e2e/orders.spec).
+  const SEEDED = [
+    "Installation",
+    "Aircond Cleaning / Servicing",
+    "Repair",
+    "Gas Refill",
+    "Inspection / Troubleshooting",
+    "Other",
+  ];
+
+  it("come from the service_types lookup table, readable by every role", async () => {
+    for (const client of [admin, manager, ali]) {
+      const { data, error } = await client.from("service_types").select("name").eq("active", true).order("id");
+      expect(error).toBeNull();
+      expect(data?.map((row) => row.name)).toEqual(SEEDED);
+    }
+  });
+
+  it("an order must use a type from the table", async () => {
+    const { error } = await admin.rpc("create_order", newOrder({ p_service_type_id: 999 }));
+    expectErrorCode(error, "VALIDATION");
+  });
+});

@@ -1,6 +1,7 @@
 // Stages 3–4: the main model may call at most three of the role's tools; every
 // call is authorised and validated before it runs (design §6).
 
+import { withMytTimes } from "./date-range";
 import type { Deadline } from "./deadline";
 import type { Llm, LlmMessage } from "./llm";
 import { mainSystemPrompt } from "./prompt";
@@ -109,7 +110,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
         messages.push({
           role: "tool",
           tool_call_id: call.id,
-          content: asUntrustedData(output.data),
+          content: asUntrustedData(withMytTimes(output.data)),
         });
       } catch (error) {
         if (!(error instanceof ToolFailure)) throw error;

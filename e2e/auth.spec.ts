@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { DEMO_PASSWORD } from "../src/features/auth/demo-password";
+import { openStaffMenuOnPhone } from "./helpers";
 
 async function demoSignIn(page: Page, who: string): Promise<void> {
   await page.goto("/login");
@@ -29,6 +30,7 @@ test("admin demo sign-in lands on the staff home and can sign out", async ({ pag
     page.getByRole("heading", { name: /^(Morning|Afternoon|Evening), Aisyah$/ }),
   ).toBeVisible();
 
+  await openStaffMenuOnPhone(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/home");

@@ -13,17 +13,20 @@ const TABS = [
   },
 ] as const;
 
-/** Bottom tab bar for the technician's phone layout (mockup E). */
+function isTabActive(href: string, pathname: string): boolean {
+  return href === "/tech" ? pathname === "/tech" : pathname.startsWith(href);
+}
+
+/** Bottom tab bar for the technician's phone layout (mockup E); desktops use TechNavPills. */
 export function TechTabs() {
   const pathname = usePathname();
   return (
     <nav
       aria-label="Jobs"
-      className="sticky bottom-0 grid grid-cols-3 border-t bg-card pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)]"
+      className="grid grid-cols-3 border-t bg-card pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)] lg:hidden"
     >
       {TABS.map((tab) => {
-        const isActive =
-          tab.href === "/tech" ? pathname === "/tech" : pathname.startsWith(tab.href);
+        const isActive = isTabActive(tab.href, pathname);
         return (
           <Link
             key={tab.href}
@@ -44,6 +47,32 @@ export function TechTabs() {
             >
               <path d={tab.icon} />
             </svg>
+            {tab.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** The same three tabs as header pills, for the technician's desktop layout. */
+export function TechNavPills() {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Jobs" className="hidden gap-1 rounded-full bg-background p-1 lg:flex">
+      {TABS.map((tab) => {
+        const isActive = isTabActive(tab.href, pathname);
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            aria-current={isActive ? "page" : undefined}
+            className={
+              isActive
+                ? "rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white"
+                : "rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground hover:bg-sand hover:text-foreground"
+            }
+          >
             {tab.label}
           </Link>
         );

@@ -21,7 +21,7 @@ Live: https://sejuk-sejuk-roan.vercel.app · Database: hosted Supabase `sejuk-de
 
 ## Known limitations
 
-- AI: English only; answers only what its seven tools cover; Groq free-tier limits; no automatic fallback provider.
+- AI: English only; answers only what its eight tools cover; Groq free-tier limits; no automatic fallback provider.
 - WhatsApp: deep links, not the Business API — a person taps Send.
 - Jobs have no duration; the schedule draws each as a 2-hour block.
 - Bulk "mark reviewed" via AI (FR-REV-4, stretch) is not built.

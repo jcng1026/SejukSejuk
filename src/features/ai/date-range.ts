@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 import { addDays, resolvePeriod } from "@/features/kpi/period";
-import { mytToday } from "@/features/orders/schedule";
+import { mytParts, mytToday } from "@/features/orders/schedule";
 import { isIsoDate } from "@/lib/validation";
 
 export const AI_RANGE_KEYS = [
@@ -70,4 +70,24 @@ export function resolveAiRange(range: AiDateRange, now: Date = new Date()): Reso
   };
   const { from, to } = dates[range]();
   return { from, to, label: range };
+}
+
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/**
+ * Rewrites every `*_at` timestamp in a tool result as Malaysia time ("2026-11-29 10:00 MYT").
+ * The database speaks UTC, and the model repeats it as-is rather than converting.
+ */
+export function withMytTimes(data: unknown): unknown {
+  if (Array.isArray(data)) return data.map(withMytTimes);
+  if (typeof data !== "object" || data === null) return data;
+  return Object.fromEntries(
+    Object.entries(data).map(([key, value]) => {
+      if (key.endsWith("_at") && typeof value === "string" && ISO_TIMESTAMP.test(value)) {
+        const { date, time } = mytParts(value);
+        return [key, `${date} ${time} MYT`];
+      }
+      return [key, withMytTimes(value)];
+    }),
+  );
 }
