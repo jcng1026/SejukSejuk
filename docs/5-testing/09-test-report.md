@@ -10,9 +10,9 @@ Run on 29 Nov 2026 against `main` at `0429d39` (local Supabase; e2e with `CI=1`,
 | Unit + property (27 files) | `npm run check` | **198 / 198** |
 | Database (10 files) | `npm run test:db` | **116 / 116** |
 | Production build | `npm run build` | Pass |
-| End-to-end, desktop Chrome + Pixel 7 + iPhone 15 WebKit (12 specs, incl. layout, accessibility, security and performance) | `npm run test:e2e` | **250 passed, 26 skipped**, in each of four full runs |
+| End-to-end, desktop Chrome + Pixel 7 + iPhone 15 WebKit (12 specs, incl. layout, accessibility, security and performance) | `npm run test:e2e` | **250 passed, 29 skipped** (final run before submission; 26 skipped before the manager-phone screenshot was added) |
 
-The 26 skips are by design: the live-model question set (`AI_EVAL=1`) and the screenshot generator (`SCREENSHOTS=1`) are opt-in; phone-only and desktop-only layout checks skip on the other size; WebKit skips keyboard tabbing through links (Safari's default) and the chime (Playwright's Windows WebKit has no Web Audio; iOS Safari does).
+The skips are by design: the live-model question set (`AI_EVAL=1`) and the screenshot generator (`SCREENSHOTS=1`) are opt-in; phone-only and desktop-only layout checks skip on the other size; WebKit skips keyboard tabbing through links (Safari's default) and the chime (Playwright's Windows WebKit has no Web Audio; iOS Safari does).
 
 The same suites run in CI on every pull request; every PR merged green.
 
