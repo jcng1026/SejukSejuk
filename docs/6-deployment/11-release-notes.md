@@ -2,6 +2,12 @@
 
 Live: https://sejuk-sejuk-roan.vercel.app · Database: hosted Supabase `sejuk-demo` (Singapore) · Server functions: Vercel `sin1` (Singapore).
 
+## Unreleased
+
+| Area | Changes |
+|---|---|
+| Database | The schema is defined in one model file, `src/db/schema.ts` (Drizzle ORM), and every migration is generated from it by `drizzle-kit`; CI fails if the two disagree. Functions, triggers, access policies, grants, storage and Realtime setup live as plain SQL in `db/sql/`, re-applied in full after every migrate. The handwritten migrations are gone: one generated baseline reproduces the same database exactly (compared with a full schema dump). `npm run db:reset`, `db:migrate` and `db:migrate:remote` replace the Supabase CLI's migration commands |
+
 ## v1.1 (29 Nov 2026)
 
 Feedback from the first demo, one layout for every role on phones, and fallbacks for the riskiest failure modes in the [FMEA](../3-design/fmea.md).
@@ -18,7 +24,7 @@ Feedback from the first demo, one layout for every role on phones, and fallbacks
 | AI | Broad questions ("How are we doing this month?") through a new `business_overview` tool; "busy, try again in a minute" on rate limits; plain-text answers in Malaysia time; any amount or count that neither a tool nor the question gave is blocked |
 | Hosting | Public `/api/health`; a GitHub Action calls it every third day so the free Supabase project does not pause; server functions moved next to the database |
 
-New migrations (apply in order): `20261130000200` flags summary row cap · `20261201000100` stale-edit check on update, assign and reschedule · `20261201000200` delete policy for unused uploads · `20261201000300` health check.
+Database changes: flags summary row cap, stale-edit check on update, assign and reschedule, delete policy for unused uploads, health check (now part of the model file and `db/sql/`).
 
 ## v1.0 (28 Nov 2026)
 
@@ -33,7 +39,7 @@ New migrations (apply in order): `20261130000200` flags summary row cap · `2026
 | AI assistant | Round button on every screen; answers from role-scoped, read-only tools; six guardrail stages (five checks plus a blocked log); 20 questions/hour; manager-only blocked log |
 | Security | Every write through role-checked RPCs; RLS default-deny; audit triggers; CSP and security headers |
 
-Migrations: `20261127000100`–`000600` schema, RLS, audit and state machine, workflow RPCs, storage bucket and upload policy, function privileges · `20261128000100` update order · `000200` attachments · `000300` Job Done effects · `000400` flags/messages RPCs · `000500` KPI functions · `20261129000100` AI tools · `20261130000100` KPI functions repair (idempotent; fixes a hosted copy of `000500` applied from an early draft).
+Database: schema, RLS, audit and state machine, workflow RPCs, storage bucket and upload policy, function privileges, attachments, Job Done effects, flags and messages, KPI functions, AI tools (now part of the model file and `db/sql/`).
 
 ## Known limitations
 

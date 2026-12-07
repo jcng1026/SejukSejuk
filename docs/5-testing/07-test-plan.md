@@ -38,7 +38,7 @@ DB tests run file by file (`fileParallelism: false`): they share one database an
 | App | `npm run dev` or `next build && next start` | Production build |
 | AI | Real Groq when `GROQ_API_KEY` is set | No key: AI tests cover guardrails and "Assistant unavailable" |
 
-**Entry**: migrations apply cleanly. **Exit (merge)**: `npm run check`, `npm run test:db`, `next build` and `npm run test:e2e` all green in CI; `/code-review` findings fixed or answered.
+**Entry**: `npm run db:reset` builds the database cleanly (generated migrations, `db/sql/`, seed), and the model file has no ungenerated change. **Exit (merge)**: `npm run check`, `npm run test:db`, `next build` and `npm run test:e2e` all green in CI; `/code-review` findings fixed or answered.
 
 ## Out of scope
 

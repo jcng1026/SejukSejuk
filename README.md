@@ -48,7 +48,7 @@ Every role gets the same phone layout (top bar with Menu, bottom tabs, AI button
 | ------- | -------------------------------------------------------------------------------------------------------------------------- |
 | App     | Next.js 16 (App Router, Server Actions, Cache Components), TypeScript strict                                               |
 | UI      | Tailwind CSS 4, shadcn/ui, Recharts, FullCalendar                                                                          |
-| Data    | Supabase: Postgres, Auth, Storage, Realtime                                                                                |
+| Data    | Supabase: Postgres, Auth, Storage, Realtime; Drizzle ORM for the model file and its migrations                             |
 | Hosting | Vercel (functions in Singapore, next to the database)                                                                      |
 | AI      | Groq: `openai/gpt-oss-20b` as the intent judge, `openai/gpt-oss-120b` as the main model                                    |
 | Tests   | Vitest (unit, property tests with fast-check, database tests), Playwright (desktop Chrome, Pixel 7, iPhone 15 WebKit), axe |
@@ -74,7 +74,8 @@ flowchart LR
 4. **Money is integer sen; dates are Malaysia time** (`Asia/Kuala_Lumpur`) end to end, with property tests on the date maths.
 5. **WhatsApp by `wa.me` deep links**, not the paid Business API: free, works on any phone, and a person stays in control of what is sent.
 6. **Server Actions are thin.** They validate with Zod and call one database function as the user; no business rule lives only in TypeScript.
-7. **An MVP first, built in six phases** (foundation, schema and auth, core workflow, flags and review, insights, AI, hardening), each its own pull request with CI and code review. See the [implementation plan](docs/4-implementation/06-implementation-plan.md).
+7. **One model file, ORM-generated migrations.** Tables, enums, indexes and constraints are defined in [`src/db/schema.ts`](src/db/schema.ts) (Drizzle); `drizzle-kit` generates every migration from it, and CI fails if the two disagree. Database code a model cannot describe (the functions, triggers, access policies and grants above) lives as plain SQL in [`db/sql/`](db/sql), re-applied in full after every migrate, so the folder is always the exact definition.
+8. **An MVP first, built in six phases** (foundation, schema and auth, core workflow, flags and review, insights, AI, hardening), each its own pull request with CI and code review. See the [implementation plan](docs/4-implementation/06-implementation-plan.md).
 
 More decisions and their alternatives: [design doc](docs/3-design/04-design.md) · interfaces: [API spec](docs/3-design/05-api-spec.md).
 
@@ -190,17 +191,20 @@ Requires Node 24+ and Docker.
 ```bash
 npm install
 npm run db:start            # local Supabase in Docker
+npm run db:reset            # build the schema from the model file, apply db/sql, load demo data
 cp .env.example .env.local  # then fill values from `npx supabase status` (+ GROQ_API_KEY for the AI)
 npm run dev                 # http://127.0.0.1:3000
 ```
 
 ## Scripts and tests
 
-| Script             | Does                                                                                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run check`    | lint + typecheck + format check + unit tests (incl. property tests)                                                                                                       |
-| `npm run test:db`  | database tests: RPCs, state machine, RLS per role, audit, flags, KPIs, AI tools                                                                                           |
-| `npm run test:e2e` | Playwright on desktop Chrome, Pixel 7 and iPhone 15 (WebKit): journeys, phone and desktop layout, accessibility (axe, WCAG 2.2 AA), security headers, performance budgets |
-| `npm run db:reset` | rebuild the local database from migrations and seed                                                                                                                       |
+| Script                | Does                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`       | lint + typecheck + format check + unit tests (incl. property tests)                                                                                                       |
+| `npm run test:db`     | database tests: RPCs, state machine, RLS per role, audit, flags, KPIs, AI tools                                                                                           |
+| `npm run test:e2e`    | Playwright on desktop Chrome, Pixel 7 and iPhone 15 (WebKit): journeys, phone and desktop layout, accessibility (axe, WCAG 2.2 AA), security headers, performance budgets |
+| `npm run db:reset`    | rebuild the local database: generated migrations, then `db/sql/`, then the demo seed                                                                                      |
+| `npm run db:generate` | after editing `src/db/schema.ts`: generate the migration for the change                                                                                                   |
+| `npm run db:migrate`  | apply new migrations and the current `db/sql/` to the local database, keeping its data                                                                                    |
 
 CI runs all of them on every pull request against a throwaway Supabase. Regenerate the screenshots with `SCREENSHOTS=1 CI=1 npx playwright test e2e/screenshots.spec.ts --project=desktop`.

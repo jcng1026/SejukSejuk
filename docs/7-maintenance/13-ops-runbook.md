@@ -6,12 +6,12 @@ Setup and environment variables: [10 Deployment guide](../6-deployment/10-deploy
 
 | Task | How |
 |---|---|
-| Release | Merge a PR to `main` (CI green). Vercel deploys automatically. Then, from `main`, apply new migrations: `npx supabase db push --remote`. Never push migrations from a branch: the hosted database records them as applied and will not take a later, corrected version. |
-| Check migrations | `npx supabase migration list --remote` — every local migration must show a remote timestamp. |
+| Release | Merge a PR to `main` (CI green). Vercel deploys automatically. Then, from `main`, apply the database changes: `npm run db:migrate:remote` with `DATABASE_URL` set in that shell only. Never apply from a branch: the live database would record that branch's migrations as applied. |
+| Check migrations | `npx supabase db query --remote --read-only "select hash, created_at from drizzle.__drizzle_migrations order by created_at"`: one row per file in `drizzle/`, in order. |
 | Keep the project awake | The **Keep the demo awake** GitHub Action calls `/api/health` every third day, so the free Supabase project (which pauses after ~7 idle days) stays active. Check its runs under Actions; GitHub disables scheduled workflows after 60 days without repository activity, so re-enable it there if needed. `curl https://sejuk-sejuk-roan.vercel.app/api/health` should answer `{"ok":true,"data":{"database":"up"}}`. |
 | Before a demo | If the project paused anyway, resume it in the Supabase dashboard. Demo data is relative to when it was seeded; reseed if "today" looks empty (below). |
 | Clean up orphaned uploads (monthly) | Files in Storage that no attachment or receipt points to (a technician closed the app mid-upload). List them: `npx supabase db query --remote --read-only "select name, created_at from storage.objects where bucket_id = 'job-files' and created_at < now() - interval '1 day' and not private.is_referenced_file(name) order by created_at"`. Delete each with `npx supabase storage rm --remote "ss:///job-files/<name>"`. Deleting frees room under the 12-file cap of that job's folder. |
-| Reseed demo data | `npx supabase db reset --remote` — **destructive**: wipes the hosted database and reloads migrations + seed. |
+| Reseed demo data | **Destructive**: wipes the live database. `npx supabase db reset --remote`, then `npx supabase db query --remote "drop schema if exists drizzle cascade"` (so the migration history goes with the tables), then `node scripts/db-apply.mjs --remote --seed` with `DATABASE_URL` set. The seed refuses a database that still has orders. |
 
 ## Incidents
 
@@ -27,8 +27,8 @@ Setup and environment variables: [10 Deployment guide](../6-deployment/10-deploy
 | AI refuses an answer that should be fine | The output screen blocked a figure no tool returned (`unseen_figure` in `/ai-log`) | Usually the model computed a total itself; ask for the figure the tools give (e.g. "revenue this month") |
 | Deactivate refused | The technician still has open jobs | Use **See <name>'s jobs** in the message, reassign them, then deactivate |
 | Vercel toolbar missing on Preview deployments | The CSP blocks `vercel.live` (by design) | Use the Vercel dashboard instead |
-| AI answers "I don't have that data" to everything, staff KPIs still work | Hosted database holds an early draft of a migration that is recorded as applied (seen once: `20261128000500`) | Compare with `npx supabase db query --remote --read-only "select proname, prosecdef from pg_proc …"`; fix with a new idempotent migration (`20261130000100_kpi_functions_sync.sql`) |
-| A migration fails on push | Out-of-order or edited migration | Never edit a pushed migration; add a new one |
+| AI answers "I don't have that data" to everything, staff KPIs still work | The live database holds an older version of a function (seen once, before `db/sql/` existed) | `npm run db:migrate:remote`: it re-applies every function from `db/sql/`, so no old version survives |
+| `db:migrate:remote` fails | A generated migration conflicts with the live data, or a `db/sql/` file has an error | Nothing was changed (each step is a transaction). Fix the model file or the SQL file on a branch, merge, and run it again |
 
 ## Rotating secrets
 

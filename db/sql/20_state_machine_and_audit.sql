@@ -1,5 +1,4 @@
 -- Audit trail, status state machine and order numbers (design §3–§4).
-
 -- ---------------------------------------------------------------- shared helpers
 -- Raises an error whose message starts with an API error code (api-spec §1).
 create function private.fail(p_code text, p_message text)
@@ -57,10 +56,15 @@ end
 $$;
 
 create trigger audit_orders      after insert or update or delete on public.orders      for each row execute function private.audit_row();
+
 create trigger audit_completions after insert or update or delete on public.completions for each row execute function private.audit_row();
+
 create trigger audit_payments    after insert or update or delete on public.payments    for each row execute function private.audit_row();
+
 create trigger audit_attachments after insert or update or delete on public.attachments for each row execute function private.audit_row();
+
 create trigger audit_flags       after insert or update or delete on public.flags       for each row execute function private.audit_row();
+
 create trigger audit_profiles    after insert or update or delete on public.profiles    for each row execute function private.audit_row();
 
 -- ---------------------------------------------------------------- orders housekeeping

@@ -1,6 +1,5 @@
 -- Manual flags, flag resolution, WhatsApp "sent" tracking, notification reads
 -- (SRS FR-FLG-2/3, FR-NOT-2/3; api-spec §2).
-
 create function public.raise_flag(p_order_id uuid, p_severity public.flag_severity, p_message text)
 returns table (id uuid)
 language plpgsql
@@ -93,15 +92,13 @@ revoke execute on function
   public.mark_whatsapp_sent(uuid),
   public.mark_notifications_read()
 from public, anon;
+
 grant execute on function
   public.raise_flag(uuid, public.flag_severity, text),
   public.resolve_flag(uuid, text),
   public.mark_whatsapp_sent(uuid),
   public.mark_notifications_read()
 to authenticated;
-
--- Realtime: let signed-in users subscribe to their own notification rows (RLS applies).
-alter publication supabase_realtime add table public.notifications;
 
 -- Each send overwrites sent_at, so the audit log keeps every earlier send time.
 create trigger audit_whatsapp_messages after insert or update or delete on public.whatsapp_messages

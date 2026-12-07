@@ -1,6 +1,5 @@
 -- Row-level security (docs/3-design/04-design.md §5). Read access only:
 -- writes happen exclusively inside SECURITY DEFINER RPCs.
-
 -- Role of the signed-in user, or NULL when signed out or deactivated.
 -- SECURITY DEFINER so policies on profiles can call it without recursion.
 create function private.current_app_role()
@@ -16,6 +15,7 @@ as $$
 $$;
 
 grant usage on schema private to authenticated;
+
 grant execute on function private.current_app_role() to authenticated;
 
 -- ---------------------------------------------------------------- people & lookups

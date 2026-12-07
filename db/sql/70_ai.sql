@@ -5,7 +5,6 @@
 -- a technician can only ever reach their own orders. Results carry whitelisted
 -- columns only; problem descriptions, remarks, admin notes, work done and flag
 -- messages never leave the database through these functions.
-
 -- The AI's period: inclusive Malaysia dates, at most 92 days.
 create function private.ai_period(p_from date, p_to date, out p_start timestamptz, out p_end timestamptz)
 language plpgsql
@@ -263,7 +262,7 @@ begin
     and (p_severity is null or f.severity::text = p_severity)
     and (p_status is null or f.status::text = p_status)
   order by f.severity, f.raised_at desc
-  limit 50;
+  limit 500;
 end
 $$;
 
@@ -391,14 +390,13 @@ begin
 end
 $$;
 
-create index ai_blocked_log_created_idx on public.ai_blocked_log (created_at desc);
-
 revoke execute on function
   private.ai_period(date, date),
   private.ai_status(text),
   private.ai_jobs(timestamptz, timestamptz, uuid, public.order_status, text, integer),
   private.ai_scope_technician(uuid)
 from public, anon;
+
 grant execute on function
   private.ai_period(date, date),
   private.ai_status(text),
@@ -417,6 +415,7 @@ revoke execute on function
   public.ai_log_blocked(bigint, text, text, text),
   public.ai_mark_answered(bigint, text[])
 from public, anon;
+
 grant execute on function
   public.ai_jobs_list(date, date, uuid, text, integer),
   public.ai_job_detail(text),
