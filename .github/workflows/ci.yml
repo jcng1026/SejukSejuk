@@ -28,6 +28,15 @@ jobs:
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm test
+      - name: Migrations match the model file
+        run: |
+          # A column rename makes drizzle-kit ask a question; fail fast instead of hanging.
+          timeout 120 npx drizzle-kit generate < /dev/null
+          if [ -n "$(git status --porcelain drizzle)" ]; then
+            echo "src/db/schema.ts changed without a generated migration: run npm run db:generate"
+            git status --porcelain drizzle
+            exit 1
+          fi
 
   e2e:
     name: Database + end-to-end tests
@@ -41,8 +50,11 @@ jobs:
           cache: npm
       - run: npm ci
 
-      - name: Start local Supabase (applies migrations and seed)
+      - name: Start local Supabase
         run: npx supabase start
+
+      - name: Apply migrations, database code and seed
+        run: npm run db:migrate -- --seed
 
       - name: Export Supabase env for the app and tests
         run: |

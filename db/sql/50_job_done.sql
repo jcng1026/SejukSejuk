@@ -1,6 +1,5 @@
 -- What happens when a job becomes Job Done (SRS FR-FLG-1, FR-NOT-1, FR-NOT-3).
 -- A trigger, not app code, so it runs however the status changes.
-
 -- Percent-encodes like JavaScript's encodeURIComponent (for wa.me links).
 create function private.url_encode(p_text text)
 returns text
@@ -186,7 +185,6 @@ create trigger orders_on_job_done after update of status on public.orders
   for each row when (new.status = 'job_done' and old.status is distinct from 'job_done')
   execute function private.on_job_done();
 
-revoke execute on all functions in schema private from public, anon, authenticated;
 grant execute on function
   private.current_app_role(),
   private.order_id_from_path(text),

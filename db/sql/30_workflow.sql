@@ -1,7 +1,6 @@
 -- Workflow RPCs (docs/3-design/05-api-spec.md §2). Every write in the system
 -- goes through one of these. Each is SECURITY DEFINER, checks the caller's role
 -- and the order's state first, and sets the audit context before writing.
-
 -- ---------------------------------------------------------------- guards
 create function private.require_role(p_allowed public.user_role[])
 returns public.user_role
@@ -184,7 +183,12 @@ end
 $$;
 
 -- ---------------------------------------------------------------- assign / reschedule
-create function public.assign_order(p_order_id uuid, p_technician_id uuid, p_reason text default null)
+create function public.assign_order(
+  p_order_id uuid,
+  p_technician_id uuid,
+  p_reason text default null,
+  p_expected_updated_at timestamptz default null
+)
 returns void
 language plpgsql
 security definer
@@ -195,6 +199,7 @@ declare
 begin
   perform private.require_role(array['admin']::public.user_role[]);
   v_order := private.lock_order(p_order_id);
+  perform private.require_unchanged(v_order, p_expected_updated_at);
   -- In Progress is the agreed admin override (reason required below), e.g. a
   -- technician falls sick mid-job; once Job Done the technician is fixed.
   perform private.require_status(v_order, array['new', 'assigned', 'in_progress']::public.order_status[]);
@@ -216,7 +221,12 @@ begin
 end
 $$;
 
-create function public.reschedule_order(p_order_id uuid, p_scheduled_at timestamptz, p_reason text)
+create function public.reschedule_order(
+  p_order_id uuid,
+  p_scheduled_at timestamptz,
+  p_reason text,
+  p_expected_updated_at timestamptz default null
+)
 returns void
 language plpgsql
 security definer
@@ -227,6 +237,7 @@ declare
 begin
   perform private.require_role(array['admin']::public.user_role[]);
   v_order := private.lock_order(p_order_id);
+  perform private.require_unchanged(v_order, p_expected_updated_at);
   perform private.require_status(v_order, array['new', 'assigned']::public.order_status[]);
   perform private.require_text(p_reason, 'A reason for rescheduling');
   if p_scheduled_at is null then
@@ -285,9 +296,15 @@ begin
   perform private.require_status(v_order, array['in_progress']::public.order_status[]);
   perform private.require_text(p_work_done, 'Work done', 2000);
   perform private.optional_text(p_remarks, 'Remarks', 2000);
-  if p_payment_receipt_path is not null
-     and private.order_id_from_path(p_payment_receipt_path) is distinct from p_order_id then
-    perform private.fail('VALIDATION', 'Receipt must be uploaded to this order''s folder');
+  if p_payment_receipt_path is not null and (
+    private.order_id_from_path(p_payment_receipt_path) is distinct from p_order_id
+    or not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'job-files' and o.name = p_payment_receipt_path
+        and (o.metadata ->> 'mimetype' like 'image/%' or o.metadata ->> 'mimetype' = 'application/pdf')
+    )
+  ) then
+    perform private.fail('VALIDATION', 'Receipt upload not found; upload it again');
   end if;
   if p_extra_sen is null or p_extra_sen < 0 then
     perform private.fail('VALIDATION', 'Extra charges must be zero or more');
@@ -425,12 +442,104 @@ $$;
 -- ---------------------------------------------------------------- grants
 grant execute on function
   public.create_order(text, text, text, text, smallint, integer, timestamptz, uuid, text),
-  public.assign_order(uuid, uuid, text),
-  public.reschedule_order(uuid, timestamptz, text),
   public.start_job(uuid, text),
   public.complete_job(uuid, text, integer, text, integer, public.payment_method, text, text),
   public.review_order(uuid, text, text),
   public.close_order(uuid, text),
   public.set_technician_active(uuid, boolean),
   public.set_sound_enabled(boolean)
+to authenticated;
+
+-- Edit an order's customer and job details (SRS FR-ORD-8, api-spec §2).
+-- Technician and schedule changes have their own RPCs (assign / reschedule).
+-- New/Assigned: free edits. In Progress: admin override with a reason.
+-- Job Done onwards: locked, because the final amount is already computed.
+create function public.update_order(
+  p_order_id uuid,
+  p_customer_name text,
+  p_customer_phone text,
+  p_customer_address text,
+  p_problem_description text,
+  p_service_type_id smallint,
+  p_quoted_sen integer,
+  p_admin_notes text default null,
+  p_reason text default null,
+  p_expected_updated_at timestamptz default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order public.orders;
+begin
+  perform private.require_role(array['admin']::public.user_role[]);
+  v_order := private.lock_order(p_order_id);
+  perform private.require_unchanged(v_order, p_expected_updated_at);
+  perform private.require_status(v_order, array['new', 'assigned', 'in_progress']::public.order_status[]);
+  if v_order.status = 'in_progress' then
+    perform private.require_text(p_reason, 'A reason for editing a job in progress', 500);
+  end if;
+
+  perform private.require_text(p_customer_name, 'Customer name', 120);
+  perform private.require_text(p_customer_address, 'Address', 200);
+  perform private.require_text(p_problem_description, 'Problem description', 2000);
+  perform private.optional_text(p_admin_notes, 'Admin notes', 2000);
+  if p_customer_phone is null or p_customer_phone !~ '^60[0-9]{8,10}$' then
+    perform private.fail('VALIDATION', 'Phone must be a Malaysian number stored as 60XXXXXXXXX');
+  end if;
+  if p_quoted_sen is null or p_quoted_sen < 0 then
+    perform private.fail('VALIDATION', 'Quoted price must be zero or more');
+  end if;
+  if not exists (select 1 from public.service_types st where st.id = p_service_type_id and st.active) then
+    perform private.fail('VALIDATION', 'Unknown service type');
+  end if;
+
+  perform private.set_audit_context(p_reason);
+  update public.orders
+  set customer_name = btrim(p_customer_name),
+      customer_phone = p_customer_phone,
+      customer_address = btrim(p_customer_address),
+      problem_description = btrim(p_problem_description),
+      service_type_id = p_service_type_id,
+      quoted_sen = p_quoted_sen,
+      admin_notes = private.optional_text(p_admin_notes, 'Admin notes', 2000)
+  where id = p_order_id;
+end
+$$;
+
+-- FMEA #8: two admins editing the same order at once. The later save used to win silently
+-- (the row lock only serialized the writes). Each admin edit now sends the order's
+-- updated_at as the editor saw it; if the order changed since, the edit is refused with
+-- CONFLICT instead of overwriting. The parameter is optional, so older callers still work.
+create function private.require_unchanged(p_order public.orders, p_expected timestamptz)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if p_expected is not null and p_order.updated_at is distinct from p_expected then
+    perform private.fail(
+      'CONFLICT',
+      'This order changed since you opened it. Reload to see the latest, then make your change again'
+    );
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------- privileges
+revoke execute on function private.require_unchanged(public.orders, timestamptz)
+  from public, anon, authenticated;
+
+revoke execute on function
+  public.update_order(uuid, text, text, text, text, smallint, integer, text, text, timestamptz),
+  public.assign_order(uuid, uuid, text, timestamptz),
+  public.reschedule_order(uuid, timestamptz, text, timestamptz)
+from public, anon;
+
+grant execute on function
+  public.update_order(uuid, text, text, text, text, smallint, integer, text, text, timestamptz),
+  public.assign_order(uuid, uuid, text, timestamptz),
+  public.reschedule_order(uuid, timestamptz, text, timestamptz)
 to authenticated;

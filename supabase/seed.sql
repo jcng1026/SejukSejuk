@@ -1,4 +1,4 @@
--- Demo seed data (task 1.6). Applied by `supabase start` / `supabase db reset`.
+-- Demo seed data (task 1.6). Loaded by `npm run db:reset` (scripts/db-apply.mjs --seed) once the schema is built.
 -- Accounts mirror src/lib/demo-users.ts. History is generated relative to
 -- today (Asia/Kuala_Lumpur), so the demo always shows the current week.
 

@@ -42,7 +42,7 @@ const MAX_ROWS = 20;
 const DEFAULT_JOB_ROWS = 10;
 /** Flag rows the model sees in full; the rest are counted. */
 const FLAGS_SHOWN = 10;
-/** ai_flags_summary returns at most this many rows (migration 20261130000200). */
+/** ai_flags_summary returns at most this many rows (its row cap in db/sql/70_ai.sql). */
 const FLAG_ROWS_CAP = 500;
 
 type FlagRow = {

@@ -1,12 +1,14 @@
--- Repair: brings every database to the final 20261128000500_kpi_functions.sql.
+-- Phase 4.1: KPI read functions (FR-KPI-1..4). Admin/Manager only.
+-- Periods are inclusive Malaysia dates; a job counts on the MYT day it was
+-- completed, and only while it is still Job Done, Reviewed or Closed (a job
+-- sent back loses completed_at until it is done again).
 --
--- The hosted demo recorded 000500 as applied from an early draft (security
--- definer KPI functions, helpers require_period/myt_date, no grants for the AI
--- tools' helpers), so the AI tools failed there with "permission denied" /
--- "function does not exist". Applied migrations are never edited; this one is
--- idempotent, so on an up-to-date database it changes nothing.
-
-create or replace function private.period_bounds(p_from date, p_to date, out p_start timestamptz, out p_end timestamptz)
+-- The functions are SECURITY INVOKER (design §5: read RPCs keep RLS on), so
+-- they also check the role explicitly and filter on plain timestamp ranges
+-- that the indexes below can use.
+-- Rejects a reversed or over-long period; returns the period as a
+-- [start, end) pair of instants.
+create function private.period_bounds(p_from date, p_to date, out p_start timestamptz, out p_end timestamptz)
 language plpgsql
 stable
 set search_path = ''
@@ -24,7 +26,7 @@ end
 $$;
 
 -- Jobs completed in [p_start, p_end) that still count as done.
-create or replace function private.done_jobs(p_start timestamptz, p_end timestamptz)
+create function private.done_jobs(p_start timestamptz, p_end timestamptz)
 returns table (order_id uuid, technician_id uuid, service_type_id smallint, completed_at timestamptz,
                started_at timestamptz, final_sen integer)
 language sql
@@ -38,7 +40,7 @@ as $$
     and o.completed_at >= p_start and o.completed_at < p_end
 $$;
 
-create or replace function public.kpi_summary(p_from date, p_to date)
+create function public.kpi_summary(p_from date, p_to date)
 returns table (jobs_completed integer, revenue_sen bigint, payments_sen bigint, open_flags integer)
 language plpgsql
 stable
@@ -62,7 +64,7 @@ begin
 end
 $$;
 
-create or replace function public.kpi_leaderboard(p_from date, p_to date)
+create function public.kpi_leaderboard(p_from date, p_to date)
 returns table (
   technician_id uuid,
   full_name text,
@@ -126,7 +128,7 @@ begin
 end
 $$;
 
-create or replace function public.kpi_jobs_per_day(p_from date, p_to date)
+create function public.kpi_jobs_per_day(p_from date, p_to date)
 returns table (day date, jobs integer)
 language plpgsql
 stable
@@ -151,7 +153,7 @@ begin
 end
 $$;
 
-create or replace function public.kpi_service_mix(p_from date, p_to date)
+create function public.kpi_service_mix(p_from date, p_to date)
 returns table (service text, jobs integer)
 language plpgsql
 stable
@@ -172,32 +174,13 @@ begin
 end
 $$;
 
--- The early draft's helpers, unused by the functions above.
-drop function if exists private.require_period(date, date);
-drop function if exists private.myt_date(timestamptz);
-
-create index if not exists audit_log_created_idx on public.audit_log (created_at);
-create index if not exists flags_raised_idx on public.flags (raised_at);
-create index if not exists payments_recorded_idx on public.payments (recorded_at);
-
--- Home schedule and review tile refresh live (api-spec §5); RLS still applies.
-do $$
-begin
-  if not exists (
-    select 1 from pg_publication_tables
-    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'orders'
-  ) then
-    alter publication supabase_realtime add table public.orders;
-  end if;
-end
-$$;
-
 -- Invoker functions run as the caller, who therefore needs these helpers.
 -- require_role only reports on the caller; fail only raises.
 revoke execute on function
   private.period_bounds(date, date),
   private.done_jobs(timestamptz, timestamptz)
 from public, anon;
+
 grant execute on function
   private.require_role(public.user_role[]),
   private.fail(text, text),
@@ -211,6 +194,7 @@ revoke execute on function
   public.kpi_jobs_per_day(date, date),
   public.kpi_service_mix(date, date)
 from public, anon;
+
 grant execute on function
   public.kpi_summary(date, date),
   public.kpi_leaderboard(date, date),

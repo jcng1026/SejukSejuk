@@ -25,7 +25,7 @@
     // `postgres` are reachable through the Data API roles (`anon`, `authenticated`, `service_role`)
     // without explicit GRANTs, matching the cloud default. Set to `false` to require explicit GRANTs
     // instead. Left unset, a fresh project falls back to `true`.
-    // Disabled: every table/function must be granted explicitly in migrations, so nothing is
+    // Disabled: every table/function must be granted explicitly in db/sql/, so nothing is
     // reachable through the Data API by accident (design §1, NFR-3 default deny).
     "auto_expose_new_tables": false,
 
@@ -69,16 +69,18 @@
     // },
 
     "migrations": {
-      // If disabled, migrations will be skipped during a db push or reset.
-      "enabled": true,
+      // Off: Drizzle owns every migration (drizzle/, generated from src/db/schema.ts) and
+      // scripts/db-apply.mjs applies them. The CLI only provides the local services.
+      "enabled": false,
       // Specifies an ordered list of schema files, directories, or glob patterns that describe your database.
       // Supports paths relative to supabase directory: "./schemas/*.sql", "./database".
       "schema_paths": []
     },
 
     "seed": {
-      // If enabled, seeds the database after migrations during a db reset.
-      "enabled": true,
+      // Off: the schema comes from Drizzle (scripts/db-apply.mjs), which seeds after migrating
+      // (`npm run db:reset`). The CLI would otherwise seed an empty database.
+      "enabled": false,
       // Specifies an ordered list of seed files to load during db reset.
       // Supports glob patterns relative to supabase directory: "./seeds/*.sql"
       "sql_paths": ["./seed.sql"]

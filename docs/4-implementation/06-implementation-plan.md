@@ -16,12 +16,12 @@ Estimates are focused working hours (≈ 40 h of the 64 h window; the rest is bu
 ## Phase 1 — Schema, rules, auth (≈ 8 h) · branch `feat/schema-auth`
 | # | Task | Est |
 |---|---|---|
-| 1.1 | Migrations: tables, enums, indexes per design §3 | 1.5 h |
+| 1.1 | Schema: tables, enums, indexes per design §3 (now the model file `src/db/schema.ts`) | 1.5 h |
 | 1.2 | 🧪 Order-number generator + `create_order` (concurrency test) | 1 h |
 | 1.3 | 🧪 State-machine guard trigger + transition RPCs (`assign`, `start`, `complete`, `review`, `close`, `reschedule`); also `set_technician_active` and `set_sound_enabled` (cheap, pulled forward). `update_order` moves to 2.4 with the form that uses it | 2 h |
 | 1.4 | 🧪 Audit trigger (reason/via via `set_config`) | 0.5 h |
 | 1.5 | 🧪 RLS policies + per-role RLS integration tests; storage bucket policies | 1.5 h |
-| 1.6 | Seed script: users (2 admins, 1 manager, 4 active techs + 1 deactivated to demo FR-AUTH-3), service types, ~6 weeks of orders in every status incl. flags and reschedules, backdated audit timelines; demo reset via `supabase db reset` (deployment guide) | 1 h |
+| 1.6 | Seed script: users (2 admins, 1 manager, 4 active techs + 1 deactivated to demo FR-AUTH-3), service types, ~6 weeks of orders in every status incl. flags and reschedules, backdated audit timelines; demo reset via `npm run db:reset` (deployment guide) | 1 h |
 | 1.7 | Login page (A layout) + demo buttons + role-based redirect + deactivated check | 0.5 h |
 
 ## Phase 2 — Core workflow UI (≈ 9 h) · two PRs: 2a staff side (2.1–2.4, `feat/staff-orders`), 2b technician side (2.5–2.6)
