@@ -89,7 +89,7 @@ File uploads: the browser uploads directly to Storage with the user's session (p
 
 How to read it: **Front-end call** is what the screen invokes. A *Server Component* loads data while the page renders (a direct Supabase query as the signed-in user, so RLS applies). An *action* is a Next.js Server Action — not a public URL. **Backend** is the RPC, table query, Storage call or channel that does the work. The only public HTTP endpoints are `/api/ai/chat` and the read-only `GET /api/calendar` (FullCalendar fetches events while it renders, which a Server Action cannot serve), both for signed-in users, and `GET /api/health`, open to anyone: it answers `{"ok":true,"data":{"database":"up"}}` or 503, and a scheduled GitHub Action calls it to keep the free Supabase project awake.
 
-**Stale edits**: `update_order`, `assign_order` and `reschedule_order` take an optional `expected_updated_at` (the order's `updated_at` as the page loaded it; the app always sends it). If the order changed since, they refuse with `CONFLICT` ("This order changed since you opened it…") instead of overwriting another admin's change.
+**Stale edits**: `update_order`, `assign_order` and `reschedule_order` take an optional `expected_updated_at` (the order's `updated_at` as the page loaded it). If the order changed since, they refuse with `CONFLICT` ("This order changed since you opened it…") instead of overwriting another admin's change. The app requires it: the forms always send it, and a REST edit without a valid `expectedUpdatedAt` is refused with 400 `VALIDATION` (field `expectedUpdatedAt`) rather than skipping the check. The database still accepts NULL, so an admin calling the RPC directly could skip it.
 
 ### Sign-in
 | Screen / control | Front-end call | Backend | Role |
@@ -173,9 +173,9 @@ The OpenAPI 3.1 document is served at `GET /api/openapi` and shown, with Try it 
 | `GET /api/orders` | List orders (`q`, `status`, `technician`, `from`, `to`, `flagged=1`, `page`; 25 a page) | Any; RLS scopes the rows | 200 |
 | `POST /api/orders` | Create an order | Admin | 201 `{ id, orderNo, status }` |
 | `GET /api/orders/{id}` | One order with job record, payment, flags, timeline | Any who can see it | 200 |
-| `PATCH /api/orders/{id}` | Edit details (`expectedUpdatedAt` optional, CONFLICT if stale) | Admin | 200 |
-| `POST /api/orders/{id}/assign` | Assign or reassign | Admin | 200 |
-| `POST /api/orders/{id}/reschedule` | Move the visit | Admin | 200 |
+| `PATCH /api/orders/{id}` | Edit details (`expectedUpdatedAt` required, CONFLICT if stale) | Admin | 200 |
+| `POST /api/orders/{id}/assign` | Assign or reassign (`expectedUpdatedAt` required) | Admin | 200 |
+| `POST /api/orders/{id}/reschedule` | Move the visit (`expectedUpdatedAt` required) | Admin | 200 |
 | `POST /api/orders/{id}/start` | Assigned → In Progress | Assigned technician | 200 |
 | `POST /api/orders/{id}/complete` | In Progress → Job Done, with work done and payment | Assigned technician | 200 |
 | `POST /api/orders/{id}/review` | `decision`: `approve` or `send_back` (with `reason`) | Manager | 200 |

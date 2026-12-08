@@ -107,6 +107,38 @@ export const rescheduleSchema = z
     reason,
   }));
 
+const VERSION_MESSAGE =
+  "Send the order's updatedAt as you loaded it, so the edit cannot overwrite a newer change.";
+
+/**
+ * The order's updated_at as the editor loaded it, an ISO timestamp (FMEA #8). Every admin edit must carry it:
+ * the database refuses the edit with CONFLICT if the order changed since, and a missing
+ * version would skip that check.
+ */
+const expectedUpdatedAtSchema = z.iso.datetime({ offset: true, error: VERSION_MESSAGE });
+
+/** An admin edit's fields and its version, checked together so one reply lists every problem. */
+export function parseEdit<S extends z.ZodType>(
+  schema: S,
+  values: unknown,
+  loadedUpdatedAt: unknown,
+):
+  | { success: true; data: z.output<S>; version: string }
+  | { success: false; fields: Record<string, string> } {
+  const parsed = schema.safeParse(values);
+  const version = expectedUpdatedAtSchema.safeParse(loadedUpdatedAt);
+  if (parsed.success && version.success) {
+    return { success: true, data: parsed.data, version: version.data };
+  }
+  return {
+    success: false,
+    fields: {
+      ...(parsed.success ? {} : fieldErrors(parsed.error)),
+      ...(version.success ? {} : { expectedUpdatedAt: version.error.issues[0].message }),
+    },
+  };
+}
+
 /** First message per field, for showing next to each input. */
 export function fieldErrors(error: z.ZodError): Record<string, string> {
   const errors: Record<string, string> = {};

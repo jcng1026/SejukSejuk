@@ -11,6 +11,7 @@ import {
   editOrderSchema,
   fieldErrors,
   newOrderSchema,
+  parseEdit,
   rescheduleSchema,
 } from "./schema";
 
@@ -53,14 +54,6 @@ export async function createOrder(values: FieldValues): Promise<Result<CreatedOr
   return { ok: true, data: { id: data.id, orderNo: data.order_no, status: data.status } };
 }
 
-/**
- * The order's updated_at as the editor loaded it. The database refuses the edit with CONFLICT
- * if the order changed since (FMEA #8); anything missing or malformed skips the check.
- */
-function expectedVersion(value: unknown): string | null {
-  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
-}
-
 /** Runs a write RPC for one order. RLS and the RPC itself enforce role and state. */
 async function runOrderRpc(
   rpc: "update_order" | "assign_order" | "reschedule_order",
@@ -82,12 +75,12 @@ const guard = (orderId: unknown) => guardRecord(orderId, "Order not found.");
 export async function updateOrder(
   orderId: string,
   values: FieldValues,
-  loadedUpdatedAt?: unknown,
+  loadedUpdatedAt: unknown,
 ): Promise<Result<{ message: string }>> {
   const blocked = await guard(orderId);
   if (blocked) return blocked;
-  const parsed = editOrderSchema.safeParse(values);
-  if (!parsed.success) return validationFailure(fieldErrors(parsed.error));
+  const parsed = parseEdit(editOrderSchema, values, loadedUpdatedAt);
+  if (!parsed.success) return validationFailure(parsed.fields);
   const input = parsed.data;
   return runOrderRpc(
     "update_order",
@@ -101,7 +94,7 @@ export async function updateOrder(
       p_quoted_sen: input.quotedSen,
       p_admin_notes: input.adminNotes,
       p_reason: input.reason,
-      p_expected_updated_at: expectedVersion(loadedUpdatedAt),
+      p_expected_updated_at: parsed.version,
     },
     "Order updated.",
   );
@@ -110,19 +103,19 @@ export async function updateOrder(
 export async function assignOrder(
   orderId: string,
   values: FieldValues,
-  loadedUpdatedAt?: unknown,
+  loadedUpdatedAt: unknown,
 ): Promise<Result<{ message: string }>> {
   const blocked = await guard(orderId);
   if (blocked) return blocked;
-  const parsed = assignSchema.safeParse(values);
-  if (!parsed.success) return validationFailure(fieldErrors(parsed.error));
+  const parsed = parseEdit(assignSchema, values, loadedUpdatedAt);
+  if (!parsed.success) return validationFailure(parsed.fields);
   return runOrderRpc(
     "assign_order",
     orderId,
     {
       p_technician_id: parsed.data.technicianId,
       p_reason: parsed.data.reason,
-      p_expected_updated_at: expectedVersion(loadedUpdatedAt),
+      p_expected_updated_at: parsed.version,
     },
     "Technician assigned.",
   );
@@ -131,19 +124,19 @@ export async function assignOrder(
 export async function rescheduleOrder(
   orderId: string,
   values: FieldValues,
-  loadedUpdatedAt?: unknown,
+  loadedUpdatedAt: unknown,
 ): Promise<Result<{ message: string }>> {
   const blocked = await guard(orderId);
   if (blocked) return blocked;
-  const parsed = rescheduleSchema.safeParse(values);
-  if (!parsed.success) return validationFailure(fieldErrors(parsed.error));
+  const parsed = parseEdit(rescheduleSchema, values, loadedUpdatedAt);
+  if (!parsed.success) return validationFailure(parsed.fields);
   return runOrderRpc(
     "reschedule_order",
     orderId,
     {
       p_scheduled_at: parsed.data.scheduledAt,
       p_reason: parsed.data.reason,
-      p_expected_updated_at: expectedVersion(loadedUpdatedAt),
+      p_expected_updated_at: parsed.version,
     },
     "Order rescheduled.",
   );

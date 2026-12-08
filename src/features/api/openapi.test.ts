@@ -23,6 +23,17 @@ function routePaths(dir = API_ROOT): string[] {
 
 type Doc = { paths: Record<string, Record<string, { requestBody?: unknown }>> };
 
+/** The JSON Schema of an endpoint's request body. */
+function requestSchema(path: string, method: string) {
+  const { paths } = buildOpenApi() as Doc;
+  const body = paths[path][method].requestBody as {
+    content: {
+      "application/json": { schema: { properties: Record<string, unknown>; required?: string[] } };
+    };
+  };
+  return body.content["application/json"].schema;
+}
+
 describe("OpenAPI document (/api/openapi, shown at /api-docs)", () => {
   it("is a valid OpenAPI 3.1 document", async () => {
     await expect(
@@ -58,13 +69,7 @@ describe("OpenAPI document (/api/openapi, shown at /api-docs)", () => {
   });
 
   it("describes request bodies with the forms' own fields", () => {
-    const { paths } = buildOpenApi() as Doc;
-    const body = (path: string, method: string) =>
-      (
-        paths[path][method].requestBody as {
-          content: { "application/json": { schema: { properties: Record<string, unknown> } } };
-        }
-      ).content["application/json"].schema.properties;
+    const body = (path: string, method: string) => requestSchema(path, method).properties;
 
     expect(Object.keys(body("/api/orders", "post"))).toEqual(
       expect.arrayContaining([
@@ -76,10 +81,21 @@ describe("OpenAPI document (/api/openapi, shown at /api-docs)", () => {
         "technicianId",
       ]),
     );
-    expect(Object.keys(body("/api/orders/{id}", "patch"))).toContain("expectedUpdatedAt");
     expect(Object.keys(body("/api/orders/{id}/complete", "post"))).toContain("workDone");
     expect(body("/api/orders/{id}/review", "post").decision).toMatchObject({
       enum: ["approve", "send_back"],
     });
+  });
+
+  // FMEA #8: without the version the database cannot tell a stale edit from a fresh one.
+  it.each([
+    ["/api/orders/{id}", "patch"],
+    ["/api/orders/{id}/assign", "post"],
+    ["/api/orders/{id}/reschedule", "post"],
+  ])("requires expectedUpdatedAt on %s", (path, method) => {
+    const schema = requestSchema(path, method);
+
+    expect(Object.keys(schema.properties)).toContain("expectedUpdatedAt");
+    expect(schema.required).toContain("expectedUpdatedAt");
   });
 });

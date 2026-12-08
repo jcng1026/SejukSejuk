@@ -26,13 +26,18 @@ function fields(schema: z.ZodType, extra: Record<string, Json> = {}): Json {
     : { ...json, properties: { ...(json.properties as Json), ...extra } };
 }
 
-const expectedUpdatedAt = {
-  expectedUpdatedAt: {
-    type: "string",
-    description:
-      "The order's updatedAt as you loaded it (GET /api/orders/{id}). If the order changed since, the edit is refused with 409 CONFLICT; leave it out to skip the check.",
-  },
-};
+/** An admin edit's body: the form's fields plus the order's version, which is required (FMEA #8). */
+function editBody(schema: z.ZodType): Json {
+  const json = fields(schema, {
+    expectedUpdatedAt: {
+      type: "string",
+      format: "date-time",
+      description:
+        "Required: the order's updatedAt as you loaded it (GET /api/orders/{id}). If the order changed since, the edit is refused with 409 CONFLICT.",
+    },
+  });
+  return { ...json, required: [...((json.required as string[]) ?? []), "expectedUpdatedAt"] };
+}
 
 const orderId = {
   name: "id",
@@ -191,7 +196,7 @@ export function buildOpenApi(): Json {
           summary: "Edit customer and job details",
           description:
             "Admin only, before Job Done. A reason is required once the order is assigned.",
-          body: fields(editOrderSchema, expectedUpdatedAt),
+          body: editBody(editOrderSchema),
           errors: ["BadRequest", "Unauthenticated", "Forbidden", "NotFound", "Conflict"],
         }),
       },
@@ -201,7 +206,7 @@ export function buildOpenApi(): Json {
           tag: "Orders",
           summary: "Assign or reassign the technician",
           description: "Admin only.",
-          body: fields(assignSchema, expectedUpdatedAt),
+          body: editBody(assignSchema),
           errors: ["BadRequest", "Unauthenticated", "Forbidden", "NotFound", "Conflict"],
         }),
       },
@@ -211,7 +216,7 @@ export function buildOpenApi(): Json {
           tag: "Orders",
           summary: "Move the visit",
           description: "Admin only.",
-          body: fields(rescheduleSchema, expectedUpdatedAt),
+          body: editBody(rescheduleSchema),
           errors: ["BadRequest", "Unauthenticated", "Forbidden", "NotFound", "Conflict"],
         }),
       },

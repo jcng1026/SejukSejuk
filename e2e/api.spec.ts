@@ -136,6 +136,40 @@ test("the API refuses what the app refuses", async ({ browser, playwright }, tes
   );
 });
 
+// FMEA #8 over HTTP: an edit must carry the order's updatedAt as loaded. Without it the
+// database could not tell a stale edit from a fresh one, so it is refused, not waved through.
+test("an edit without the order's version is refused, and a stale one conflicts", async ({
+  browser,
+}, testInfo) => {
+  const admin = await signedIn(await browser.newPage(), "admin Aisyah");
+  const edit = newOrderBody(`Stale ${testInfo.project.name} ${Date.now()}`, null);
+  const created = await admin.request.post("/api/orders", { data: edit });
+  expect(created.status()).toBe(201);
+  const { data: order } = await created.json();
+  const { data: loaded } = await (await admin.request.get(`/api/orders/${order.id}`)).json();
+  const url = `/api/orders/${order.id}`;
+
+  const unversioned = await admin.request.patch(url, { data: edit });
+  expect(unversioned.status()).toBe(400);
+  expect((await unversioned.json()).error.fields).toHaveProperty("expectedUpdatedAt");
+  const unversionedAssign = await admin.request.post(`${url}/assign`, {
+    data: { technicianId: technicianId(testInfo.project.name) },
+  });
+  expect(unversionedAssign.status()).toBe(400);
+  const unversionedReschedule = await admin.request.post(`${url}/reschedule`, {
+    data: { date: edit.date, time: "16:00", reason: "Customer asked" },
+  });
+  expect(unversionedReschedule.status()).toBe(400);
+
+  const versioned = { ...edit, expectedUpdatedAt: loaded.updatedAt };
+  const saved = await admin.request.patch(url, { data: versioned });
+  expect(saved.status(), await saved.text()).toBe(200);
+  // The same copy again is now stale: the first save moved the order on.
+  const stale = await admin.request.patch(url, { data: versioned });
+  expect(stale.status()).toBe(409);
+  expect((await stale.json()).error.code).toBe("CONFLICT");
+});
+
 test("Swagger UI shows every endpoint, and fits the screen", async ({ page }) => {
   await demoSignIn(page, "admin Aisyah");
   await page.goto("/api-docs");
