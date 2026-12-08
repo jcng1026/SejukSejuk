@@ -5,6 +5,7 @@ import {
   editOrderSchema,
   fieldErrors,
   newOrderSchema,
+  parseEdit,
   reasonSchema,
   rescheduleSchema,
 } from "./schema";
@@ -123,5 +124,39 @@ describe("editOrderSchema", () => {
     expect(editOrderSchema.parse({ ...fields, reason: " Customer moved " }).reason).toBe(
       "Customer moved",
     );
+  });
+});
+
+// FMEA #8: an admin edit must carry the order's updatedAt as loaded, or the database's
+// stale-edit check is skipped and the edit can overwrite another admin's change.
+describe("parseEdit", () => {
+  const LOADED = "2026-12-08T03:14:15.926535+00:00";
+  const TECHNICIAN = "5b0c5f2e-8d1a-4c3e-9f6b-2a7d4e1c0b9a";
+
+  it("passes the fields and the version as loaded", () => {
+    expect(parseEdit(assignSchema, { technicianId: TECHNICIAN }, LOADED)).toEqual({
+      success: true,
+      data: { technicianId: TECHNICIAN, reason: null },
+      version: LOADED,
+    });
+  });
+
+  it.each([undefined, null, "", "not a time", "1", "2026", 1765163655])(
+    "refuses an edit whose version is %j, instead of skipping the check",
+    (version) => {
+      expect(parseEdit(assignSchema, { technicianId: TECHNICIAN }, version)).toEqual({
+        success: false,
+        fields: { expectedUpdatedAt: expect.stringContaining("updatedAt") },
+      });
+    },
+  );
+
+  it("lists field problems and a missing version together", () => {
+    const parsed = parseEdit(assignSchema, { technicianId: "" }, undefined);
+    expect(parsed.success).toBe(false);
+    expect(!parsed.success && Object.keys(parsed.fields)).toEqual([
+      "technicianId",
+      "expectedUpdatedAt",
+    ]);
   });
 });
