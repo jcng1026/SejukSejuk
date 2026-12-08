@@ -3,7 +3,7 @@ import { z } from "zod";
 import { parseRinggitToSen } from "@/features/orders/money";
 import { MAX_AMOUNT_SEN } from "@/features/orders/schema";
 
-const PAYMENT_METHODS = ["cash", "transfer", "card", "qr"] as const;
+export const PAYMENT_METHODS = ["cash", "transfer", "card", "qr"] as const;
 
 function amount(label: string, { allowZero }: { allowZero: boolean }) {
   return z.string().transform((value, ctx) => {
