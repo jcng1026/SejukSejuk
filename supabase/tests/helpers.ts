@@ -11,6 +11,11 @@ export function anonClient(): SupabaseClient {
   if (!url || !key) {
     throw new Error("DB tests need NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
   }
+  // These tests write: they must only ever reach the throwaway local Supabase.
+  const host = new URL(url).hostname;
+  if (host !== "127.0.0.1" && host !== "localhost") {
+    throw new Error(`Database tests run against local Supabase only, not ${host}.`);
+  }
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
