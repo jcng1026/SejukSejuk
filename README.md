@@ -73,7 +73,7 @@ flowchart LR
 3. **Side effects in triggers.** On Job Done, one trigger raises flags, writes the WhatsApp feedback message and notifies staff. Audit triggers record who changed what and why. None of this can be skipped by a buggy screen.
 4. **Money is integer sen; dates are Malaysia time** (`Asia/Kuala_Lumpur`) end to end, with property tests on the date maths.
 5. **WhatsApp by `wa.me` deep links**, not the paid Business API: free, works on any phone, and a person stays in control of what is sent.
-6. **Server Actions are thin.** They validate with Zod and call one database function as the user; no business rule lives only in TypeScript.
+6. **Server Actions are thin, and REST shares them.** Each form's Server Action and its REST endpoint (`/api/orders/...`) call the same command, which validates with Zod and calls one database function as the user; no business rule lives only in TypeScript. The OpenAPI document is generated from the same Zod schemas, with Swagger UI at `/api-docs` for trying the endpoints.
 7. **One model file, ORM-generated migrations.** Tables, enums, indexes and constraints are defined in [`src/db/schema.ts`](src/db/schema.ts) (Drizzle); `drizzle-kit` generates every migration from it, and CI fails if the two disagree. Database code a model cannot describe (the functions, triggers, access policies and grants above) lives as plain SQL in [`db/sql/`](db/sql), re-applied in full after every migrate, so the folder is always the exact definition.
 8. **An MVP first, built in six phases** (foundation, schema and auth, core workflow, flags and review, insights, AI, hardening), each its own pull request with CI and code review. See the [implementation plan](docs/4-implementation/06-implementation-plan.md).
 
