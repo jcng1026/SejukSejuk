@@ -1,6 +1,6 @@
 # 05 · API Specification
 
-Status: matches v1.1. Three layers: **Postgres RPC** (source of truth), **Next.js Server Actions** (thin wrappers that validate with Zod and call RPCs as the user), and **two HTTP routes**: the AI assistant and the public health check.
+Status: matches v1.1. Three layers: **Postgres RPC** (source of truth), **Next.js Server Actions** (thin wrappers that validate with Zod and call RPCs as the user), and **HTTP routes**: the AI assistant, the public health check, the calendar feed, and REST endpoints for the main workflow with an OpenAPI document and Swagger UI (§3b).
 
 ## 0. API style: RPC, not REST
 
@@ -11,11 +11,11 @@ The app uses an **RPC-style API**: screens call named actions (`createOrder`, `s
 | It's a workflow | Most writes are steps with rules (start, complete, review, close), not "update a row". Named actions match those steps one to one. |
 | One locked door per step | `start_job` always checks "is this your job, and is it Assigned?". A generic `PATCH /orders/{id}` would let a caller try any status and would need extra guards. |
 | All or nothing | Completing a job writes completion, payment and attachments, changes status, raises flags, builds the WhatsApp link and notifies managers — one transaction in one RPC, not several requests that can fail halfway. |
-| Less code, smaller surface | Rules already live in the database; a REST layer would mostly forward calls (~15 extra routes plus rate limiting and CORS for each). Server Actions are not public URLs and give typed calls and automatic page refresh. |
+| Rules in one place | Rules already live in the database, so the app's own screens use Server Actions (typed calls, automatic page refresh). The REST endpoints added later (§3b) are thin: each calls the same command as its form, so no rule is written twice. They are same-origin only (no CORS), and rate limiting is not yet in place for them. |
 
 **CRUD still exists underneath:** Create (`create_order`, `raise_flag`), Read (Server Component queries), Update (`update_order`, `reschedule_order`, `resolve_flag`), Delete deliberately absent — orders and audit history are never deleted; technicians are deactivated.
 
-**Trade-off accepted:** no public REST API or OpenAPI document. If another client needs one, REST routes (`GET /api/orders`, `POST /api/orders/{id}/start`, …) can be added over the same RPC functions without moving any rule.
+**REST over the same rules:** for other clients and endpoint testing, the main workflow is also offered as REST endpoints with an OpenAPI document and Swagger UI (§3b). Each endpoint and its form's Server Action call the same command (`src/features/*/commands.ts`), so both validate the same fields with the same messages and call the same database function. No rule moved.
 
 ## 1. Response envelope
 Every Server Action and the AI route return:
@@ -163,6 +163,31 @@ How to read it: **Front-end call** is what the screen invokes. A *Server Compone
 | AI bulk-review card → Confirm (stretch) | `reviewOrder` action per order, `via = ai` | `review_order` | Manager |
 
 New read functions introduced by this map: `kpi_summary`, `kpi_leaderboard`, `kpi_jobs_per_day`, `kpi_service_mix`, each `(p_from date, p_to date)` with inclusive Malaysia dates (≤ 366 days) — `SECURITY INVOKER` (RLS applies) plus an explicit Admin/Manager check. A job counts on the MYT day it was completed while it is Job Done, Reviewed or Closed. `open_flags` is the current count, not tied to the period. Leaderboard: reschedules go to the technician the job was with at the time; flags to the technician who completed the job (else the one assigned); technicians deactivated since still appear for periods they worked in.
+
+## 3b. REST endpoints (`/api/...`) and Swagger UI
+
+The OpenAPI 3.1 document is served at `GET /api/openapi` and shown, with Try it out, at **`/api-docs`** (any signed-in role). Request bodies in the document are generated from the forms' Zod schemas, and a unit test checks the document is valid and lists exactly the route files that exist.
+
+| Method and path | Does | Who | Success |
+|---|---|---|---|
+| `GET /api/orders` | List orders (`q`, `status`, `technician`, `from`, `to`, `flagged=1`, `page`; 25 a page) | Any; RLS scopes the rows | 200 |
+| `POST /api/orders` | Create an order | Admin | 201 `{ id, orderNo, status }` |
+| `GET /api/orders/{id}` | One order with job record, payment, flags, timeline | Any who can see it | 200 |
+| `PATCH /api/orders/{id}` | Edit details (`expectedUpdatedAt` optional, CONFLICT if stale) | Admin | 200 |
+| `POST /api/orders/{id}/assign` | Assign or reassign | Admin | 200 |
+| `POST /api/orders/{id}/reschedule` | Move the visit | Admin | 200 |
+| `POST /api/orders/{id}/start` | Assigned → In Progress | Assigned technician | 200 |
+| `POST /api/orders/{id}/complete` | In Progress → Job Done, with work done and payment | Assigned technician | 200 |
+| `POST /api/orders/{id}/review` | `decision`: `approve` or `send_back` (with `reason`) | Manager | 200 |
+| `POST /api/orders/{id}/close` | Reviewed → Closed (`note` if underpaid) | Manager | 200 |
+| `POST /api/orders/{id}/flags` | Raise a flag | Admin or manager | 201 `{ id }` |
+| `POST /api/flags/{id}/resolve` | Resolve with a `note` | Staff | 200 |
+
+- **Auth and CSRF:** the app's session cookie (`SameSite=Lax`). A body, when sent, must be JSON; `start` and `approve`-style calls need none.
+- **Bodies** use the form's field names and text values (RM amounts as `"250.50"`, dates `YYYY-MM-DD`, times `HH:MM`); numbers may be numbers, and `true` ticks a checkbox field. `null` and `false` count as absent, like an empty or unticked form field, and unknown fields are ignored.
+- **Cross-site writes** are refused when the browser marks them so (`Sec-Fetch-Site`) or sends another site's `Origin`.
+- **Status codes** from the envelope's error code: VALIDATION 400, UNAUTHENTICATED 401, FORBIDDEN 403, NOT_FOUND 404, INVALID_TRANSITION and CONFLICT 409, RATE_LIMITED 429, INTERNAL 500.
+- Photos and receipts are uploaded by the app straight to Storage; `complete` takes a receipt's path.
 
 ## 4. AI route — `POST /api/ai/chat`
 

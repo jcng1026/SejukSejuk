@@ -1,16 +1,20 @@
 // Response envelope for Server Actions and the AI route (docs/3-design/05-api-spec.md §1).
 
-export type ErrorCode =
-  | "VALIDATION"
-  | "UNAUTHENTICATED"
-  | "FORBIDDEN"
-  | "NOT_FOUND"
-  | "INVALID_TRANSITION"
-  | "CONFLICT"
-  | "RATE_LIMITED"
-  | "AI_BLOCKED"
-  | "AI_UNAVAILABLE"
-  | "INTERNAL";
+/** Every error code a caller can receive; also listed in the OpenAPI document. */
+export const ERROR_CODES = [
+  "VALIDATION",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "INVALID_TRANSITION",
+  "CONFLICT",
+  "RATE_LIMITED",
+  "AI_BLOCKED",
+  "AI_UNAVAILABLE",
+  "INTERNAL",
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export interface ActionError {
   code: ErrorCode;
