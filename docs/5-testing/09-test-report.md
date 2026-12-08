@@ -16,6 +16,10 @@ The skips are by design: the live-model question set (`AI_EVAL=1`) and the scree
 
 The same suites run in CI on every pull request; every PR merged green.
 
+### Since v1.1 (unreleased)
+
+Required `expectedUpdatedAt` on REST edits (FMEA #8), checked on 9 Dec 2026 at `105a00b`: `npm run check` passes with **214 / 214** unit tests (28 files); the new `e2e/api.spec` case (edit, assign and reschedule without the version refused 400, a stale edit 409) passes on desktop Chrome, Pixel 7 and iPhone 15 WebKit; `orders.spec` passes on both phone projects. No SQL changed, so the database suite was not re-run. Not a full release run: the totals above stay those of v1.1.
+
 ## Performance (technician home, production build)
 
 | Budget | Measured |

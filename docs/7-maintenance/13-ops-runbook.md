@@ -24,6 +24,7 @@ Setup and environment variables: [10 Deployment guide](../6-deployment/10-deploy
 | "Live updates are paused: reconnecting." stays up | Realtime unreachable | It clears and catches up by itself once Realtime is back; if it stays, reload and check the project's Realtime status |
 | Customer or technician not on WhatsApp | No WhatsApp on the phone, or the number is not on WhatsApp | Use **Copy message** beside the WhatsApp link and send the text by SMS, or call the number on the order. The recorded send time only means the link was opened |
 | "This order changed since you opened it" | Another admin saved the same order first | Reload the order and make the change again; the other admin's edit is kept |
+| A REST edit, assign or reschedule answers 400 with `error.fields.expectedUpdatedAt` | The API client did not send the order's version, or sent something that is not an ISO timestamp | `GET /api/orders/{id}` and send its `updatedAt` unchanged as `expectedUpdatedAt`. On 409 `CONFLICT`, the order changed since: fetch it again, then retry |
 | AI refuses an answer that should be fine | The output screen blocked a figure no tool returned (`unseen_figure` in `/ai-log`) | Usually the model computed a total itself; ask for the figure the tools give (e.g. "revenue this month") |
 | Deactivate refused | The technician still has open jobs | Use **See <name>'s jobs** in the message, reassign them, then deactivate |
 | Vercel toolbar missing on Preview deployments | The CSP blocks `vercel.live` (by design) | Use the Vercel dashboard instead |
