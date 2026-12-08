@@ -1,6 +1,6 @@
 # 03 · Software Requirements Specification (SRS-lite)
 
-Status: implemented in v1.1 (stretch items aside) · Priority: **M** Must, **S** Should, **C** Could (stretch).
+Status: implemented in v1.1 (stretch items aside); refusing an admin edit sent without the order's version (FR-ORD-8..10) is unreleased · Priority: **M** Must, **S** Should, **C** Could (stretch).
 
 ## 1. Roles and permissions
 | Capability | Admin | Technician | Manager |

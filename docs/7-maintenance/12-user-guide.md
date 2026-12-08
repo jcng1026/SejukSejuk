@@ -31,3 +31,4 @@ Open https://sejuk-sejuk-roan.vercel.app and pick a demo account on the sign-in 
 - **Bell** (admin, manager): live alerts — High flags individually, other completions grouped. If the connection drops, the page says "Live updates are paused: reconnecting" and catches up by itself when it is back.
 - **Sound on/off**: next to the bell on a computer; under **Menu** on a phone.
 - **AI button** (round, bottom right): ask about jobs, technicians, schedules or flags, e.g. "Who might be overloaded next week?". Answers name their source. You see only what your role may see; it refuses anything else, and it can only read, never change data. 20 questions an hour.
+- **API docs** (for developers and testers): `/api-docs` lists the REST endpoints and lets you try them while signed in, with your role's permissions. An edit, assign or reschedule must include the order's `updatedAt` from `GET /api/orders/{id}` as `expectedUpdatedAt`.

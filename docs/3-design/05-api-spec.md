@@ -1,6 +1,6 @@
 # 05 · API Specification
 
-Status: matches v1.1. Three layers: **Postgres RPC** (source of truth), **Next.js Server Actions** (thin wrappers that validate with Zod and call RPCs as the user), and **HTTP routes**: the AI assistant, the public health check, the calendar feed, and REST endpoints for the main workflow with an OpenAPI document and Swagger UI (§3b).
+Status: matches v1.1 plus the unreleased REST endpoints (§3b) and the required edit version (see [release notes](../6-deployment/11-release-notes.md)). Three layers: **Postgres RPC** (source of truth), **Next.js Server Actions** (thin wrappers that validate with Zod and call RPCs as the user), and **HTTP routes**: the AI assistant, the public health check, the calendar feed, and REST endpoints for the main workflow with an OpenAPI document and Swagger UI (§3b).
 
 ## 0. API style: RPC, not REST
 
@@ -9,7 +9,7 @@ The app uses an **RPC-style API**: screens call named actions (`createOrder`, `s
 | Reason | Detail |
 |---|---|
 | It's a workflow | Most writes are steps with rules (start, complete, review, close), not "update a row". Named actions match those steps one to one. |
-| One locked door per step | `start_job` always checks "is this your job, and is it Assigned?". A generic `PATCH /orders/{id}` would let a caller try any status and would need extra guards. |
+| One locked door per step | `start_job` always checks "is this your job, and is it Assigned?". A generic `PATCH /orders/{id}` that could set any field would let a caller try any status and would need extra guards. The REST `PATCH /api/orders/{id}` (§3b) edits details only; each status change has its own endpoint. |
 | All or nothing | Completing a job writes completion, payment and attachments, changes status, raises flags, builds the WhatsApp link and notifies managers — one transaction in one RPC, not several requests that can fail halfway. |
 | Rules in one place | Rules already live in the database, so the app's own screens use Server Actions (typed calls, automatic page refresh). The REST endpoints added later (§3b) are thin: each calls the same command as its form, so no rule is written twice. They are same-origin only (no CORS), and rate limiting is not yet in place for them. |
 
@@ -36,12 +36,12 @@ type ErrorCode =
 
 | ErrorCode | Meaning | Example | HTTP status (AI route) | Screen behaviour |
 |---|---|---|---|---|
-| `VALIDATION` | Input failed the Zod or database checks | Phone `12345`; extra charges `-50`; 7th attachment | 400 | Highlight `field`, show message |
+| `VALIDATION` | Input failed the Zod or database checks | Phone `12345`; extra charges `-50`; 7th attachment; a REST edit without `expectedUpdatedAt` | 400 | Highlight `field`, show message |
 | `UNAUTHENTICATED` | No valid session | Session expired | 401 | Redirect to login |
 | `FORBIDDEN` | Signed in, but this role or user may not do this | Technician starting someone else's job; admin reviewing | 403 | Show message, no retry |
 | `NOT_FOUND` | Record doesn't exist **or** isn't visible to you (RLS hides it) | Technician opening another technician's order | 404 | "Order not found" |
 | `INVALID_TRANSITION` | Action not allowed from the order's current status | Closing a Job Done order before review; starting a Closed order | 409 | Show message, refresh page to latest status |
-| `CONFLICT` | Data changed since you loaded it, or a uniqueness clash | Two admins reassigning the same order at once | 409 | "This order changed — reload" |
+| `CONFLICT` | Data changed since you loaded it, or a uniqueness clash | Two admins reassigning the same order at once; an edit sent with an old `expectedUpdatedAt` | 409 | "This order changed — reload" |
 | `RATE_LIMITED` | Too many requests in the window | 21st AI question within an hour | 429 | Show when the limit resets |
 | `AI_BLOCKED` | A guardrail stage refused the question or answer (logged) | Prompt-injection attempt; off-topic question | 200 (`ok:false`) | Generic "I can't help with that" |
 | `AI_UNAVAILABLE` | AI provider failed or timed out (fail closed) | Groq outage; Groq 429 rate limit | 503 | "Assistant unavailable, try later"; on a 429: "The assistant is busy right now … try again in a minute" |
@@ -59,9 +59,9 @@ Argument names are `p_`-prefixed in SQL (`id` → `p_order_id`, `reason` → `p_
 | Function | Caller | Args | Effect / returns |
 |---|---|---|---|
 | `create_order` | admin | customer_name, customer_phone, customer_address, problem_description, service_type_id, quoted_sen, scheduled_at, technician_id?, admin_notes? | Inserts order (New or Assigned), returns `{id, order_no, status}` |
-| `update_order` | admin | id, customer_name, customer_phone, customer_address, problem_description, service_type_id, quoted_sen, admin_notes?, reason?, expected_updated_at? | New/Assigned: free; In Progress: `reason` required (override); Job Done onwards: INVALID_TRANSITION. Technician and schedule change via their own RPCs |
-| `assign_order` | admin | id, technician_id, reason?, expected_updated_at? | New→Assigned; reassign while Assigned, or override while In Progress (reason required for both) |
-| `reschedule_order` | admin | id, scheduled_at, reason, expected_updated_at? | Updates time, `reschedule_count += 1` |
+| `update_order` | admin | id, customer_name, customer_phone, customer_address, problem_description, service_type_id, quoted_sen, admin_notes?, reason?, expected_updated_at | New/Assigned: free; In Progress: `reason` required (override); Job Done onwards: INVALID_TRANSITION. CONFLICT if the order changed since `expected_updated_at`. Technician and schedule change via their own RPCs |
+| `assign_order` | admin | id, technician_id, reason?, expected_updated_at | New→Assigned; reassign while Assigned, or override while In Progress (reason required for both). CONFLICT if stale |
+| `reschedule_order` | admin | id, scheduled_at, reason, expected_updated_at | Updates time, `reschedule_count += 1`. CONFLICT if stale |
 | `start_job` | tech (assigned) / admin + reason | id, reason? | Assigned→In Progress, `started_at = now()` |
 | `complete_job` | tech (assigned) / admin + reason | id, work_done, extra_sen, remarks?, payment_amount_sen?, payment_method?, payment_receipt_path?, reason? | Writes completion and one payment per job (upsert), In Progress→Job Done; the `orders_on_job_done` trigger then raises flags, queues the WhatsApp message and notifies staff (design §4). Attachments are registered separately (`register_attachment`, Phase 2) |
 | `review_order` | manager | id, decision `approve`\|`send_back`, reason? | Job Done→Reviewed, or →In Progress (reason required) |
@@ -87,9 +87,9 @@ File uploads: the browser uploads directly to Storage with the user's session (p
 
 ## 3a. Screen-to-backend map
 
-How to read it: **Front-end call** is what the screen invokes. A *Server Component* loads data while the page renders (a direct Supabase query as the signed-in user, so RLS applies). An *action* is a Next.js Server Action — not a public URL. **Backend** is the RPC, table query, Storage call or channel that does the work. The only public HTTP endpoints are `/api/ai/chat` and the read-only `GET /api/calendar` (FullCalendar fetches events while it renders, which a Server Action cannot serve), both for signed-in users, and `GET /api/health`, open to anyone: it answers `{"ok":true,"data":{"database":"up"}}` or 503, and a scheduled GitHub Action calls it to keep the free Supabase project awake.
+How to read it: **Front-end call** is what the screen invokes. A *Server Component* loads data while the page renders (a direct Supabase query as the signed-in user, so RLS applies). An *action* is a Next.js Server Action — not a public URL. **Backend** is the RPC, table query, Storage call or channel that does the work. Besides the REST endpoints in §3b, the HTTP endpoints are `/api/ai/chat` and the read-only `GET /api/calendar` (FullCalendar fetches events while it renders, which a Server Action cannot serve), both for signed-in users, and `GET /api/health`, open to anyone: it answers `{"ok":true,"data":{"database":"up"}}` or 503, and a scheduled GitHub Action calls it to keep the free Supabase project awake.
 
-**Stale edits**: `update_order`, `assign_order` and `reschedule_order` take an optional `expected_updated_at` (the order's `updated_at` as the page loaded it). If the order changed since, they refuse with `CONFLICT` ("This order changed since you opened it…") instead of overwriting another admin's change. The app requires it: the forms always send it, and a REST edit without a valid `expectedUpdatedAt` is refused with 400 `VALIDATION` (field `expectedUpdatedAt`) rather than skipping the check. The database still accepts NULL, so an admin calling the RPC directly could skip it.
+**Stale edits**: `update_order`, `assign_order` and `reschedule_order` take `expected_updated_at`, the order's `updated_at` as the page loaded it. If the order changed since, they refuse with `CONFLICT` ("This order changed since you opened it…") instead of overwriting another admin's change. The app requires it on every admin edit: the forms always send it, and a REST edit without a valid `expectedUpdatedAt` is refused with 400 `VALIDATION` (field `expectedUpdatedAt`) before the database is called (§3b). In SQL the argument still defaults to NULL, which skips the check, so an admin calling the RPC directly could skip it (FMEA #8).
 
 ### Sign-in
 | Screen / control | Front-end call | Backend | Role |
@@ -185,6 +185,12 @@ The OpenAPI 3.1 document is served at `GET /api/openapi` and shown, with Try it 
 
 - **Auth and CSRF:** the app's session cookie (`SameSite=Lax`). A body, when sent, must be JSON; `start` and `approve`-style calls need none.
 - **Bodies** use the form's field names and text values (RM amounts as `"250.50"`, dates `YYYY-MM-DD`, times `HH:MM`); numbers may be numbers, and `true` ticks a checkbox field. `null` and `false` count as absent, like an empty or unticked form field, and unknown fields are ignored.
+- **Version on edits:** `PATCH /api/orders/{id}`, `assign` and `reschedule` must send `expectedUpdatedAt`: the `updatedAt` from `GET /api/orders/{id}`, unchanged (an ISO timestamp with offset). Missing or not a timestamp → 400 `VALIDATION` with `error.fields.expectedUpdatedAt`, listed with any other field errors; the order changed since → 409 `CONFLICT`: GET it again and retry. The OpenAPI document marks the field required on all three.
+
+  ```json
+  POST /api/orders/{id}/assign
+  { "technicianId": "…", "reason": "Ali is off sick", "expectedUpdatedAt": "2026-12-08T03:14:15.926535+00:00" }
+  ```
 - **Cross-site writes** are refused when the browser marks them so (`Sec-Fetch-Site`) or sends another site's `Origin`.
 - **Status codes** from the envelope's error code: VALIDATION 400, UNAUTHENTICATED 401, FORBIDDEN 403, NOT_FOUND 404, INVALID_TRANSITION and CONFLICT 409, RATE_LIMITED 429, INTERNAL 500.
 - Photos and receipts are uploaded by the app straight to Storage; `complete` takes a receipt's path.

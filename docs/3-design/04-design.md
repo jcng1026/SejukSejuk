@@ -1,6 +1,6 @@
 # 04 · Design — Architecture, Data, Security, AI, UI
 
-Status: matches v1.1. Requirements referenced by ID from [03-srs.md](../2-requirements/03-srs.md).
+Status: matches v1.1 plus the unreleased changes in the [release notes](../6-deployment/11-release-notes.md) (Drizzle model file, REST endpoints, required edit version). Requirements referenced by ID from [03-srs.md](../2-requirements/03-srs.md).
 
 ## 1. Architecture
 

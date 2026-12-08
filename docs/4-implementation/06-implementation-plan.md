@@ -1,6 +1,6 @@
 # 06 · Implementation Plan
 
-Status: complete. Phases 0–6 merged (PRs #1–#8); feedback and fallbacks followed in #9–#11 (v1.1); the stretch items were not built. One branch + PR per phase; each PR passes CI (lint, typecheck, unit, RLS, e2e) and `/code-review` before merge. TDD on logic marked 🧪.
+Status: complete. Phases 0–6 merged (PRs #1–#8); feedback and fallbacks followed in #9–#11 (v1.1); the stretch items were not built. After v1.1: docs (#12–#14), the Drizzle model file (#15, #16), REST endpoints with OpenAPI and Swagger UI (#18) and the required edit version (#19), not yet released. One branch + PR per phase; each PR passes CI (lint, typecheck, unit, RLS, e2e) and `/code-review` before merge. TDD on logic marked 🧪.
 
 Estimates are focused working hours (≈ 40 h of the 64 h window; the rest is buffer, review and sleep).
 
