@@ -7,6 +7,7 @@ Live: https://sejuk-sejuk-roan.vercel.app · Database: hosted Supabase `sejuk-de
 | Area | Changes |
 |---|---|
 | Database | The schema is defined in one model file, `src/db/schema.ts` (Drizzle ORM), and every migration is generated from it by `drizzle-kit`; CI fails if the two disagree. Functions, triggers, access policies, grants, storage and Realtime setup live as plain SQL in `db/sql/`, re-applied in full after every migrate. The handwritten migrations are gone: one generated baseline reproduces the same database exactly (compared with a full schema dump). `npm run db:reset`, `db:migrate` and `db:migrate:remote` replace the Supabase CLI's migration commands |
+| Tests | Database tests use the model file: typed Drizzle queries for checking results, an `asUser` helper that runs model queries under RLS as a signed-in user (always rolled back), and a test that the model file matches the database: every table, column, type, NOT NULL and enum (defaults and constraints are covered by CI's generated-migration check) |
 
 ## v1.1 (29 Nov 2026)
 

@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, desc, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { auditLog, orders } from "@/db/schema";
+
+import { db } from "./db";
 import { anonClient, createOrder, expectErrorCode, signInAs, userId } from "./helpers";
 
 let admin: SupabaseClient;
@@ -31,17 +35,22 @@ describe("update_order", () => {
     const { error } = await admin.rpc("update_order", edits(id));
     expect(error).toBeNull();
 
-    const { data } = await admin
-      .from("orders")
-      .select("customer_name, customer_phone, service_type_id, quoted_sen, admin_notes")
-      .eq("id", id)
-      .single();
-    expect(data).toEqual({
-      customer_name: "Ahmad bin Ali",
-      customer_phone: "60198765432",
-      service_type_id: 3,
-      quoted_sen: 30000,
-      admin_notes: "Gate code 1234",
+    const [saved] = await db
+      .select({
+        customerName: orders.customerName,
+        customerPhone: orders.customerPhone,
+        serviceTypeId: orders.serviceTypeId,
+        quotedSen: orders.quotedSen,
+        adminNotes: orders.adminNotes,
+      })
+      .from(orders)
+      .where(eq(orders.id, id));
+    expect(saved).toEqual({
+      customerName: "Ahmad bin Ali",
+      customerPhone: "60198765432",
+      serviceTypeId: 3,
+      quotedSen: 30000,
+      adminNotes: "Gate code 1234",
     });
   });
 
@@ -53,15 +62,13 @@ describe("update_order", () => {
     const ok = await admin.rpc("update_order", edits(id, { p_reason: "Customer corrected address" }));
     expect(ok.error).toBeNull();
 
-    const { data } = await manager
-      .from("audit_log")
-      .select("reason")
-      .eq("order_id", id)
-      .eq("action", "UPDATE")
-      .order("id", { ascending: false })
-      .limit(1)
-      .single();
-    expect(data?.reason).toBe("Customer corrected address");
+    const [latest] = await db
+      .select({ reason: auditLog.reason })
+      .from(auditLog)
+      .where(and(eq(auditLog.orderId, id), eq(auditLog.action, "UPDATE")))
+      .orderBy(desc(auditLog.id))
+      .limit(1);
+    expect(latest.reason).toBe("Customer corrected address");
   });
 
   it("lets an admin edit a New (unassigned) order without a reason", async () => {
@@ -108,7 +115,8 @@ describe("update_order", () => {
 
 describe("concurrent admin edits (FMEA #8)", () => {
   const updatedAt = async (id: string) =>
-    (await admin.from("orders").select("updated_at").eq("id", id).single()).data?.updated_at as string;
+    (await db.select({ updatedAt: orders.updatedAt }).from(orders).where(eq(orders.id, id)))[0]
+      .updatedAt;
 
   it("refuses an edit made from a stale copy, instead of overwriting the other admin's change", async () => {
     const { id } = await createOrder(admin);
@@ -122,8 +130,11 @@ describe("concurrent admin edits (FMEA #8)", () => {
       edits(id, { p_customer_name: "Overwritten", p_expected_updated_at: opened }),
     );
     expectErrorCode(stale.error, "CONFLICT");
-    const { data } = await admin.from("orders").select("customer_name").eq("id", id).single();
-    expect(data?.customer_name).toBe("Ahmad bin Ali");
+    const [kept] = await db
+      .select({ customerName: orders.customerName })
+      .from(orders)
+      .where(eq(orders.id, id));
+    expect(kept.customerName).toBe("Ahmad bin Ali");
   });
 
   it("checks reassigning and rescheduling the same way", async () => {

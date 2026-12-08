@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { asc, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { auditLog } from "@/db/schema";
+
+import { db } from "./db";
 import { createOrder, signInAs, userId } from "./helpers";
 
 let admin: SupabaseClient;
@@ -20,14 +24,22 @@ interface AuditRow {
   after: Record<string, unknown> | null;
 }
 
+/** Everything the audit trigger wrote about one order, oldest first, read through the model file. */
 async function history(orderId: string): Promise<AuditRow[]> {
-  const { data, error } = await manager
-    .from("audit_log")
-    .select("table_name, action, actor_id, reason, via, before, after")
-    .eq("order_id", orderId)
-    .order("id");
-  if (error) throw new Error(error.message);
-  return data as AuditRow[];
+  const rows = await db
+    .select({
+      table_name: auditLog.tableName,
+      action: auditLog.action,
+      actor_id: auditLog.actorId,
+      reason: auditLog.reason,
+      via: auditLog.via,
+      before: auditLog.before,
+      after: auditLog.after,
+    })
+    .from(auditLog)
+    .where(eq(auditLog.orderId, orderId))
+    .orderBy(asc(auditLog.id));
+  return rows as AuditRow[];
 }
 
 describe("audit trail", () => {
