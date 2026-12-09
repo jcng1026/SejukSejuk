@@ -184,4 +184,16 @@ test("Swagger UI shows every endpoint, and fits the screen", async ({ page }) =>
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+
+  // Opening an operation runs swagger-client's OpenAPI 3.1 resolver, which a bundler can break
+  // while the list above still renders. Try it out then calls the endpoint as the signed-in user.
+  const listOrders = page.locator(".opblock-get").filter({
+    has: page.locator('.opblock-summary-path[data-path="/api/orders"]'),
+  });
+  await listOrders.locator(".opblock-summary-control").click();
+  await listOrders.getByRole("button", { name: "Try it out" }).click();
+  await listOrders.getByRole("button", { name: "Execute" }).click();
+  await expect(
+    listOrders.locator(".live-responses-table .response-col_status:not(.col_header)"),
+  ).toHaveText("200");
 });
